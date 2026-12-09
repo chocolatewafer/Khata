@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.1.0 — December 2026
+
+**Khata for Android: alerts file themselves, no helper app**
+- New Android app (Capacitor) with bank-alert capture built in. MacroDroid, Tasker and forwarding links aren't needed there any more.
+- **Bank SMS:** one switch. New alerts are read as they arrive, even while Khata is closed. OTPs, offers and personal messages are ignored.
+- **Bank and wallet apps:** Khata finds eSewa, Khalti, PhonePe, Google Pay, Paytm, YONO SBI, HDFC, ICICI, Nabil, NIC Asia and other bank apps on the phone. One tap switches an app on and links it as an account. Only the apps you switch on are read.
+- **Add past alerts:** reads the last 90 days of bank SMS into the usual review list.
+- When one payment arrives twice (the bank's SMS and the wallet's notification), it's recorded once.
+- Alerts captured while Khata is closed wait on the phone and are filed when you next open it, with an optional quiet notification.
+- Foreign-currency alerts are set aside for you to enter the amount.
+- The ledger is excluded from Android cloud backup; use the in-app backup.
+- The web app links to the Android app and keeps its MacroDroid, Shortcuts and share-sheet setups.
+
 ## 3.0.0 — October 2026
 
 A ground-up redesign and a hardening pass.

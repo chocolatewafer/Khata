@@ -13,10 +13,27 @@ export interface Provider {
   match: RegExp;
   sender: RegExp;
   note?: string;
+  /** Android package name of the provider's own app, when known (the app's name on the phone is matched too). */
+  app?: RegExp;
 }
 
 const p = (id: string, name: string, country: Provider['country'], kind: Provider['kind'], color: string, match: RegExp, sender: RegExp, note?: string): Provider =>
   ({ id, name, country, kind, color, match, sender, note });
+
+// package names of the official apps, where they're well known; everything else is matched by the app's name
+const APPS: Record<string, RegExp> = {
+  esewa: /^com\.f1soft\.esewa/,
+  khalti: /^com\.khalti/,
+  phonepe: /^com\.phonepe\.app/,
+  gpay: /^com\.google\.android\.apps\.nbu\.paisa/,
+  paytm: /^net\.one97\.paytm/,
+  mobikwik: /^com\.mobikwik/,
+  sbi: /^com\.sbi\.(?:lotusintouch|SBIFreedomPlus)/,
+  hdfc: /^com\.snapwork\.hdfc/,
+  icici: /^com\.csam\.icici\.bank\.imobile/,
+  axis: /^com\.axis\.mobile/,
+  kotak: /^com\.msf\.kbank\.mobile/,
+};
 
 const UPI_NOTE = "UPI payments are confirmed by your bank's SMS, so link that bank too.";
 
@@ -69,6 +86,7 @@ export const PROVIDERS: Provider[] = [
   p('federal', 'Federal Bank', 'IN', 'bank', '#f7a800', /\bfederal bank\b/i, /FEDBNK|FEDERAL/),
   p('au', 'AU Small Finance Bank', 'IN', 'bank', '#ec6608', /\bau small finance\b/i, /AUBANK/),
 ];
+for (const x of PROVIDERS) x.app = APPS[x.id];
 
 export const providerById = (id?: string) => PROVIDERS.find((x) => x.id === id);
 

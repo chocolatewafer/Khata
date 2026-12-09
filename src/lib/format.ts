@@ -25,6 +25,15 @@ export interface Settings {
   linkKey: string;
   lastAccountId?: number;
   lastCategoryByType?: Partial<Record<'expense' | 'income', number>>;
+  /** Android app: bank and wallet apps whose notifications are captured, with the provider each maps to. */
+  captureApps?: CaptureApp[];
+  /** Android app: captured alerts that need a hand (e.g. a foreign-currency charge). Raw text. */
+  captureReview?: string[];
+}
+export interface CaptureApp {
+  pkg: string;
+  label: string;
+  provider?: string;
 }
 const DEFAULTS: Settings = {
   currency: 'INR',

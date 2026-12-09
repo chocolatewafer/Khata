@@ -6,8 +6,10 @@ import {
 } from 'lucide-react';
 import { db, type Tx } from './db';
 import { processRecurring } from './lib/automation';
-import { getSettings, setSettings, useSettings } from './lib/format';
+import { getSettings, money, setSettings, useSettings } from './lib/format';
 import { checkAlerts } from './lib/notify';
+import { drainCaptures } from './lib/captureRun';
+import { Capture, isNative } from './lib/native';
 import { AppCtx, DialogHost, Logo, showToast, ToastHost, type Fab } from './components/ui';
 import { TxForm } from './components/TxForm';
 import { CalcPill } from './components/CalcPill';
@@ -118,6 +120,31 @@ export function App() {
     const onVisible = () => document.visibilityState === 'visible' && run();
     document.addEventListener('visibilitychange', onVisible);
     return () => (clearInterval(id), document.removeEventListener('visibilitychange', onVisible));
+  }, [toast]);
+
+  // Android app: file bank alerts captured while Khata was closed, and new ones as they arrive
+  useEffect(() => {
+    if (!isNative()) return;
+    let stop = false;
+    const run = async () => {
+      try {
+        const { added, review } = await drainCaptures();
+        if (stop) return;
+        if (added.length === 1) toast(`Added ${money(added[0].amount, { force: true })} · ${added[0].name}`);
+        else if (added.length > 1) toast(`Added ${added.length} transactions from bank alerts`);
+        if (review) toast(`${review} alert${review > 1 ? 's' : ''} need${review > 1 ? '' : 's'} an amount`, { label: 'Review', run: () => navigate('/connect') });
+        if (added.length) checkAlerts();
+      } catch {
+        // the native side is unavailable (e.g. an old build); nothing to file
+      }
+    };
+    void run();
+    const sub = Capture.addListener('pending', () => void run());
+    return () => {
+      stop = true;
+      void sub.then((h) => h.remove());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toast]);
 
   // the app shortcut, home-screen links and the daily reminder open /?add=1
