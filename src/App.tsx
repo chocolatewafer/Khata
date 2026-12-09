@@ -130,7 +130,7 @@ export function App() {
       try {
         const { added, review } = await drainCaptures();
         if (stop) return;
-        if (added.length === 1) toast(`Added ${money(added[0].amount, { force: true })} · ${added[0].name}`);
+        if (added.length === 1) toast(`Added ${money(added[0].amount)} · ${added[0].name}`);
         else if (added.length > 1) toast(`Added ${added.length} transactions from bank alerts`);
         if (review) toast(`${review} alert${review > 1 ? 's' : ''} need${review > 1 ? '' : 's'} an amount`, { label: 'Review', run: () => navigate('/connect') });
         if (added.length) checkAlerts();

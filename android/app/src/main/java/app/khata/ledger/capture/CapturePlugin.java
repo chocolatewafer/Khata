@@ -148,8 +148,8 @@ public class CapturePlugin extends Plugin {
 
     @PermissionCallback
     private void smsResult(PluginCall call) {
+        // granting access doesn't switch capture on: "Add past alerts" asks for the same permission
         boolean ok = getPermissionState("sms") == PermissionState.GRANTED;
-        if (ok) CaptureStore.setConfig(getContext(), true, null, null);
         JSObject r = new JSObject();
         r.put("granted", ok);
         call.resolve(r);
@@ -171,7 +171,7 @@ public class CapturePlugin extends Plugin {
         call.resolve(r);
     }
 
-    /** Alerts already in the inbox from the last `days` days (default 90), oldest first, money-looking ones only. */
+    /** Alerts already in the inbox from the last `days` days (default 90), newest first, money-looking ones only. */
     @PluginMethod
     public void readInbox(PluginCall call) {
         if (getPermissionState("sms") != PermissionState.GRANTED) {

@@ -64,6 +64,7 @@ export async function resolve(list: Parsed[], fallbackAccount?: number): Promise
 /** Adds rows in one transaction; the duplicate check is repeated inside it so two tabs can't double-add. */
 export async function ingest(list: Resolved[], source: TxSource, dedupe = true) {
   let added = 0;
+  const inserted: Resolved[] = [];
   await db.transaction('rw', db.txs, async () => {
     for (const p of list) {
       if (!p.accountId || (dedupe && p.duplicate)) continue;
@@ -82,9 +83,10 @@ export async function ingest(list: Resolved[], source: TxSource, dedupe = true) 
         hash,
       });
       added++;
+      inserted.push(p);
     }
   });
-  return { added, skipped: list.length - added };
+  return { added, skipped: list.length - added, inserted };
 }
 
 /**

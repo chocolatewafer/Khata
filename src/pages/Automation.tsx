@@ -411,6 +411,7 @@ function InAppCapture({ onReview }: { onReview: (text: string) => void }) {
   async function toggleSms(v: boolean) {
     if (!v) return setSt(await Capture.setConfig({ smsEnabled: false }));
     const { granted } = await Capture.requestSms();
+    if (granted) setSt(await Capture.setConfig({ smsEnabled: true }));
     if (!granted) toast('SMS access is off. Allow it in App info, then try again.', { label: 'App info', run: () => void Capture.openAppSettings() });
     else {
       toast('Bank SMS will be added automatically');
