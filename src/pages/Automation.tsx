@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ClipboardPaste, FileSpreadsheet, Search, Share2, Smartphone, TriangleAlert, Wand2, X } from 'lucide-react';
+import { BellRing, Check, ClipboardPaste, Download, FileSpreadsheet, Inbox, MessageSquareText, Search, Share2, ShieldCheck, Smartphone, TriangleAlert, Wand2, X } from 'lucide-react';
 import { db, type Account, type Rule } from '../db';
 import { ingest, resolve, type Resolved } from '../lib/automation';
-import { currencySymbol, getSettings, prettyDate, randomToken, setSettings, todayISO, useSettings } from '../lib/format';
+import { currencySymbol, getSettings, prettyDate, randomToken, setSettings, todayISO, useSettings, type CaptureApp } from '../lib/format';
+import { capturedToParsed, looksLikeMoneyApp, providerForApp } from '../lib/capture';
+import { Capture, isAndroidApp, type CaptureStatus, type PhoneApp } from '../lib/native';
+import type { Parsed } from '../lib/parse';
 import { PALETTE } from '../lib/icons';
 import { parseCsv, parseSmsBlob, parseStatement, toCsv } from '../lib/parse';
 import { monogram, PROVIDERS, type Provider } from '../lib/providers';
@@ -294,7 +297,15 @@ function CopyUrl({ u }: { u: string }) {
   );
 }
 
-function Auto() {
+/** Where the Android app is published (built by .github/workflows/android.yml). */
+const ANDROID_APP_URL = 'https://github.com/chocolatewafer/Khata/releases/latest';
+
+function Auto({ onReview }: { onReview: (text: string) => void }) {
+  if (isAndroidApp()) return <InAppCapture onReview={onReview} />;
+  return <WebAuto />;
+}
+
+function WebAuto() {
   const { linkKey } = useSettings();
   const [os, setOs] = useState<'android' | 'iphone' | 'share'>(/iphone|ipad/i.test(navigator.userAgent) ? 'iphone' : 'android');
   const base = `${absoluteUrl('/silent_add')}?k=${encodeURIComponent(linkKey)}`;
@@ -311,7 +322,19 @@ function Auto() {
 
       {os === 'android' && (
         <section className="card stack">
-          <h2 className="t-headline sb-h"><Smartphone size={18} aria-hidden="true" /> Forward alerts with MacroDroid</h2>
+          <h2 className="t-headline sb-h"><Download size={18} aria-hidden="true" /> Easiest: the Khata Android app</h2>
+          <p className="t-subhead secondary">
+            The Android app reads bank SMS and notifications from eSewa, Khalti, PhonePe, Google Pay and your bank's app by itself.
+            No MacroDroid, no links: switch it on once and every alert files itself. Your data still stays on your phone.
+          </p>
+          <a className="btn filled" href={ANDROID_APP_URL} target="_blank" rel="noreferrer">Get the Android app</a>
+          <p className="t-footnote secondary">Moving from this web app? Back up in Preferences here, then restore in the Android app.</p>
+        </section>
+      )}
+
+      {os === 'android' && (
+        <section className="card stack">
+          <h2 className="t-headline sb-h"><Smartphone size={18} aria-hidden="true" /> Or forward alerts with MacroDroid</h2>
           <ol className="steps">
             <li><span>Install Khata to your home screen first (Preferences, then Install app) so alerts open in the app.</span></li>
             <li><span>Install <b>MacroDroid</b> (free) from the Play Store and let it read SMS.</span></li>
@@ -349,6 +372,167 @@ function Auto() {
           </ol>
           <p className="t-footnote secondary">No setup, one tap per message. Good if you only get a few alerts a day.</p>
         </section>
+      )}
+
+      <QuickLinks />
+    </div>
+  );
+}
+
+/** Android app: Khata reads bank SMS and bank-app notifications itself. One switch per source. */
+function InAppCapture({ onReview }: { onReview: (text: string) => void }) {
+  const { toast } = useApp();
+  const s = useSettings();
+  const [st, setSt] = useState<CaptureStatus | null>(null);
+  const [apps, setApps] = useState<PhoneApp[] | null>(null);
+  const [others, setOthers] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [rows, setRows] = useState<Resolved[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = () => Capture.status().then(setSt).catch(() => setSt(null));
+  useEffect(() => {
+    void refresh();
+    Capture.listApps().then((r) => setApps(r.apps.sort((a, b) => a.label.localeCompare(b.label)))).catch(() => setApps([]));
+    // coming back from Android's settings screens
+    const onVisible = () => document.visibilityState === 'visible' && void refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+
+  const country = s.country === 'IN' ? 'IN' : s.country === 'NP' ? 'NP' : undefined;
+  const matched = (apps ?? []).map((a) => ({ app: a, provider: providerForApp(a, country) })).filter((m) => m.provider);
+  const matchedPkgs = new Set(matched.map((m) => m.app.package));
+  const rest = (apps ?? []).filter((a) => !matchedPkgs.has(a.package) && (showAll || looksLikeMoneyApp(a)));
+  const on = new Set(st?.appsEnabled ? st.packages : []);
+  const smsOn = !!st?.smsEnabled && !!st?.smsPermission;
+  const review = s.captureReview ?? [];
+
+  async function toggleSms(v: boolean) {
+    if (!v) return setSt(await Capture.setConfig({ smsEnabled: false }));
+    const { granted } = await Capture.requestSms();
+    if (granted) setSt(await Capture.setConfig({ smsEnabled: true }));
+    if (!granted) toast('SMS access is off. Allow it in App info, then try again.', { label: 'App info', run: () => void Capture.openAppSettings() });
+    else {
+      toast('Bank SMS will be added automatically');
+      void askNotify();
+    }
+    await refresh();
+  }
+
+  async function askNotify() {
+    if (st?.postNotifications) return;
+    await Capture.requestNotify().catch(() => undefined);
+  }
+
+  /** One tap: whitelist the app, remember which bank it is, and link that bank as an account if it isn't yet. */
+  async function toggleApp(app: PhoneApp, provider: Provider | undefined, v: boolean) {
+    const pkgs = new Set(st?.packages ?? []);
+    if (v) pkgs.add(app.package);
+    else pkgs.delete(app.package);
+    const list: CaptureApp[] = (getSettings().captureApps ?? []).filter((a) => a.pkg !== app.package);
+    if (v) list.push({ pkg: app.package, label: app.label, provider: provider?.id });
+    setSettings({ captureApps: list });
+    setSt(await Capture.setConfig({ appsEnabled: pkgs.size > 0, packages: [...pkgs] }));
+    if (!v) return;
+    if (provider && !(await db.accounts.filter((a) => a.provider === provider.id).count())) {
+      await db.accounts.add({ name: provider.name, kind: provider.kind, opening: 0, color: provider.color, provider: provider.id });
+    }
+    if (!st?.notificationAccess) {
+      toast(`Turn on “Khata bank alerts” on the next screen to finish connecting ${app.label}`);
+      await Capture.openNotificationAccess();
+    } else toast(`${app.label} connected`);
+    void askNotify();
+  }
+
+  async function importInbox() {
+    setBusy(true);
+    try {
+      if (!st?.smsPermission && !(await Capture.requestSms()).granted) return toast('Allow SMS access to read past alerts');
+      const { messages } = await Capture.readInbox({ days: 90 });
+      const parsed = messages
+        .map((m) => capturedToParsed({ id: '', channel: 'sms', source: m.sender, label: m.sender, text: m.text, time: m.time }))
+        .filter((p): p is Parsed => p !== null)
+        .reverse();
+      if (!parsed.length) return toast('No bank alerts found in the last 90 days');
+      setRows(await assign(await resolve(parsed)));
+    } catch {
+      toast("Couldn't read your messages");
+    } finally {
+      setBusy(false);
+      void refresh();
+    }
+  }
+
+  if (rows) return <Preview rows={rows} source="sms" onDone={() => setRows(null)} />;
+
+  const appRow = (app: PhoneApp, provider?: Provider) => (
+    <Row key={app.package} icon={<ProviderMark p={provider} name={app.label} />} title={app.label}
+      subtitle={provider ? `${same(provider.name, app.label) ? '' : `${provider.name} · `}${provider.kind === 'wallet' ? 'Wallet' : 'Bank'}` : app.package}
+      accessory="switch" checked={on.has(app.package) && !!st?.notificationAccess} onToggle={(v) => void toggleApp(app, provider, v)} />
+  );
+
+  return (
+    <div className="stack">
+      <div className="banner">
+        <IconTile color={PALETTE.green}><ShieldCheck size={20} /></IconTile>
+        <p className="body t-footnote secondary">
+          Khata reads your bank and wallet alerts on this phone and files them for you. Only messages that look like payments are kept,
+          only from the apps you switch on, and nothing ever leaves your phone.
+        </p>
+      </div>
+
+      {review.length > 0 && (
+        <List>
+          <Row icon={<IconTile color={PALETTE.orange}><TriangleAlert size={18} /></IconTile>}
+            title={`${review.length} alert${review.length === 1 ? '' : 's'} need${review.length === 1 ? 's' : ''} an amount`}
+            subtitle="Foreign-currency charges. Enter the amount in your currency."
+            onClick={() => { setSettings({ captureReview: [] }); onReview(review.join('\n\n')); }} />
+        </List>
+      )}
+
+      <List header="Bank SMS" footer={st && st.sdk >= 33 && !smsOn ? 'Switch greyed out or nothing happens? Open App info, tap ⋮, choose Allow restricted settings, then try again.' : 'Works even when Khata is closed. OTPs, offers and personal messages are ignored.'}>
+        <Row icon={<IconTile color={PALETTE.blue}><MessageSquareText size={18} /></IconTile>} title="Add bank SMS automatically"
+          subtitle={smsOn ? 'On' : 'Reads new alerts from your bank and wallet'} accessory="switch" checked={smsOn} onToggle={(v) => void toggleSms(v)} />
+        <Row icon={<IconTile color={PALETTE.indigo}><Inbox size={18} /></IconTile>} title={busy ? 'Reading messages…' : 'Add past alerts'}
+          subtitle="From the last 90 days. You check them before they're added." onClick={busy ? undefined : () => void importInbox()} />
+      </List>
+
+      <List header="Bank and wallet apps"
+        footer={st?.notificationAccess ? 'Khata only reads notifications from the apps switched on here.' : 'Switching an app on asks for notification access once. Khata still only reads the apps you choose.'}>
+        {apps === null && <Row title="Looking for your bank apps…" />}
+        {apps !== null && !matched.length && <Row title="No bank or wallet apps found" subtitle="Pick one under Other apps." />}
+        {matched.map((m) => appRow(m.app, m.provider))}
+        <Row icon={<IconTile color={PALETTE.gray}><Smartphone size={18} /></IconTile>} title="Other apps" subtitle="Any app that notifies you about payments"
+          onClick={() => setOthers(true)} />
+      </List>
+
+      {st?.appsEnabled && !st.notificationAccess && (
+        <section className="card stack">
+          <p className="sb-warn-line"><TriangleAlert size={16} aria-hidden="true" /> Notification access is off, so app alerts aren't being read.</p>
+          <div className="row">
+            <button type="button" className="btn filled" onClick={() => void Capture.openNotificationAccess()}>Turn on access</button>
+            {st.sdk >= 33 && <button type="button" className="btn gray" onClick={() => void Capture.openAppSettings()}>App info</button>}
+          </div>
+          {st.sdk >= 33 && <p className="t-footnote secondary">If the switch is greyed out, open App info, tap ⋮ and choose Allow restricted settings first.</p>}
+        </section>
+      )}
+
+      <List header="Heads-up">
+        <Row icon={<IconTile color={PALETTE.purple}><BellRing size={18} /></IconTile>} title="Tell me when alerts are captured"
+          subtitle="While Khata is closed, a quiet notification shows what's waiting." accessory="switch" checked={!!st?.postNotifications}
+          onToggle={(v) => (v ? void Capture.requestNotify().then(refresh) : void Capture.openAppSettings())} />
+      </List>
+
+      {others && (
+        <Sheet title="Other apps" onClose={() => (setOthers(false), setShowAll(false))}>
+          <div className="stack">
+            <List footer={showAll ? undefined : <button type="button" className="btn plain" onClick={() => setShowAll(true)}>Show all apps</button>}>
+              {rest.map((a) => appRow(a, undefined))}
+              {!rest.length && <Row title="No other money apps found" />}
+            </List>
+          </div>
+        </Sheet>
       )}
 
       <QuickLinks />
@@ -491,16 +675,18 @@ export function Connect() {
   const accounts = useLiveQuery(() => db.accounts.toArray());
   const { state } = useLocation();
   const pasted = typeof (state as { paste?: unknown } | null)?.paste === 'string' ? (state as { paste: string }).paste : undefined;
+  const [review, setReview] = useState<string>();
   const [tab, setTab] = useState<Tab | null>(pasted ? 'paste' : null);
-  const current = tab ?? (accounts?.some((a) => a.provider || a.last4) ? 'paste' : 'linked');
+  // in the Android app, capture is set up from the Auto tab, so start there
+  const current = tab ?? (isAndroidApp() ? 'auto' : accounts?.some((a) => a.provider || a.last4) ? 'paste' : 'linked');
   return (
     <Screen title="Banks & SMS" back className="sb">
       <div className="sb-tabs"><Segmented value={current} options={TABS} onChange={setTab} aria-label="Section" /></div>
       {accounts && (
         <>
           {current === 'linked' && <Linked />}
-          {current === 'paste' && <Paste initial={pasted} />}
-          {current === 'auto' && <Auto />}
+          {current === 'paste' && <Paste key={review ? 'review' : 'paste'} initial={review ?? pasted} />}
+          {current === 'auto' && <Auto onReview={(t) => (setReview(t), setTab('paste'))} />}
           {current === 'csv' && <Statement />}
           {current === 'rules' && <Rules />}
         </>

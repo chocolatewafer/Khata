@@ -49,7 +49,10 @@ src/
     automation.ts       categorize, resolve, ingest (dedupe), processRecurring, balances, totals, budgetStatus
     alerts.ts           pure dueAlerts() shared by the app and the service worker
     notify.ts           snapshot for the worker, show(), checkAlerts(), enableNotifications()
-    pwa.ts              install prompt + service-worker registration
+    pwa.ts              install prompt + service-worker registration (skipped in the Android app)
+    native.ts           typed bridge to the Android capture plugin (Capacitor)
+    capture.ts          pure: app → bank matching, captured alert → Parsed, SMS/notification echo detection
+    captureRun.ts       drainCaptures(): files the native queue through resolve()/ingest()
     icons.ts            curated icon map, identity palette, emoji migration table
     base.ts             BASE path helpers (appUrl, absoluteUrl)
     haptics.ts          haptic() (navigator.vibrate, gated by settings)
@@ -110,6 +113,27 @@ The worker precaches on install, deletes old caches on activate, serves navigati
 
 `BASE` (env var, default `/`) sets Vite's `base`, the router `basename`, service-worker scope, notification URLs and the quick-add links (`lib/base.ts`). The manifest uses relative URLs so it works under any base.
 
+## Android app (`android/`, Capacitor)
+
+The same web build runs in a Capacitor WebView (`capacitor.config.ts`, app id `app.khata.ledger`, `BASE=/`). One local plugin, `android/app/src/main/java/app/khata/ledger/capture/`, does the capture that a web page can't:
+
+```
+SMS_RECEIVED ──SmsReceiver──┐                          ┌─ 'pending' event (app open)
+                            ├─▶ CaptureStore (queue) ──┤
+bank app notification ──────┘   SharedPreferences      └─ quiet notification (app closed)
+  BankNotificationListener       money-looking text only
+                                                    │
+                     web: drainCaptures() ◀─────────┘  pending() → capturedToParsed → isEcho → resolve → ingest('sms') → ack()
+```
+
+- **Why a queue:** the ledger is IndexedDB inside the WebView, which native code can't write while the app is closed. Alerts wait in the queue (capped at 500, on-device) until the web app runs: on launch, on resume, or straight away when the app is open.
+- **Filtering:** native keeps only text with a digit and a money word (`CaptureStore.looksFinancial`) and drops repeats of the same text; `parseSms` makes the real decision and non-payments are acknowledged and dropped.
+- **Apps:** `listApps` returns launcher apps (a `<queries>` launcher intent, not `QUERY_ALL_PACKAGES`). `providerForApp` matches them to `PROVIDERS` by known package (`Provider.app`) or by name. The user's choices live in `settings.captureApps` (package → provider) and in the native whitelist; only whitelisted packages are read.
+- **Echoes:** a UPI payment often produces a bank SMS *and* a wallet notification. `isEcho` skips an alert with the same amount and direction from the other channel within 15 minutes (`localStorage` `khata-capture-echo`).
+- **Inbox import:** `readInbox` returns money-looking SMS from the last N days; they go through the normal Preview.
+- Permissions: `RECEIVE_SMS`, `READ_SMS`, `POST_NOTIFICATIONS`, notification-listener binding. `allowBackup` is off and data-extraction rules exclude everything.
+- Native code can be compile-checked without the Android SDK; CI (`android.yml`) builds the APK.
+
 ## Quick-add endpoint (`/silent_add`)
 
 `pages/silentAddLogic.ts` (pure, tested) parses the URL: `sms` is everything after `sms=` (plus the hash) because automation apps often don't encode it; trailing `&from=`/`&k=` are peeled off. Links with the right `k` (the per-device `linkKey`) — or a share-sheet message with no referrer — are added instantly; anything else shows a confirmation card. After handling, the URL is replaced with `?done` so a reload never re-adds. The page refuses to act inside an iframe; `_headers` / `vercel.json` also send `frame-ancestors 'none'`.
@@ -117,7 +141,7 @@ The worker precaches on install, deletes old caches on activate, serves navigati
 ## Testing and checks
 
 ```bash
-npm test            # vitest: parse, review (regressions), alerts, icons, silentAdd
+npm test            # vitest: parse, review (regressions), alerts, icons, silentAdd, capture
 npm run typecheck
 npm run build
 ```

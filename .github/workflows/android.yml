@@ -1,0 +1,65 @@
+name: Android app
+
+# Builds the Khata Android app (the web app plus the built-in SMS / bank-app capture).
+# Every run uploads a debug APK as a workflow artifact. Pushing a tag like v3.1.0 also
+# publishes the APK on the repository's Releases page, which the web app links to.
+# Optional release signing: set the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD; without them the release asset is the debug build.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm test
+      - name: Build web app and copy it into the Android project
+        run: npm run android:sync
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Build signed release APK
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KHATA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KHATA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KHATA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/khata.jks"
+          KHATA_KEYSTORE="$RUNNER_TEMP/khata.jks" ./gradlew --no-daemon assembleRelease
+      - name: Collect APKs
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/khata-debug.apk
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then cp android/app/build/outputs/apk/release/app-release.apk out/khata.apk; else cp out/khata-debug.apk out/khata.apk; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: khata-android
+          path: out/*.apk
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/khata.apk --title "Khata $GITHUB_REF_NAME" --generate-notes || gh release upload "$GITHUB_REF_NAME" out/khata.apk --clobber

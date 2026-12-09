@@ -74,7 +74,21 @@ Link a bank or wallet so its alerts land in the right account. For banks, option
 
 Khata skips OTPs, offers, failed or declined payments, "will be debited" notices and credit-card bill acknowledgements, and it reads the *transaction* amount, not the balance.
 
-### Auto — forward every alert automatically
+### Auto — in the Android app (no setup)
+
+Install `khata.apk` from the [Releases page](https://github.com/chocolatewafer/Khata/releases/latest), then open **Banks & SMS → Auto**:
+
+1. **Add bank SMS automatically** — one switch; allow SMS access when asked. New alerts are added as they arrive, even with Khata closed.
+2. **Bank and wallet apps** — Khata lists the bank and wallet apps it found on your phone (eSewa, Khalti, PhonePe, Google Pay, your bank's app…). Tap the switch next to each one you use. The first time, Android opens *Notification access*: turn on **Khata bank alerts** and come back. The bank is linked as an account automatically. Use **Other apps** for anything Khata didn't recognise.
+3. **Add past alerts** — reads the last 90 days of bank SMS so you start with history; check the list and tap **Add**.
+
+Alerts that arrive while Khata is closed wait on your phone and are added the next time you open it (turn on *Tell me when alerts are captured* for a quiet notification). If the same payment arrives as both an SMS and an app notification, it's recorded once. Khata only keeps messages that look like payments, only reads the apps you switch on, and nothing leaves your phone.
+
+**Switch greyed out?** Android blocks SMS and notification access for apps installed outside the Play Store until you allow it: open *App info* (there's a button in the Auto tab) → **⋮** → **Allow restricted settings**, then try again.
+
+Moving from the web app: *Preferences → Download backup* in the browser, then *Restore* in the Android app.
+
+### Auto — forward every alert automatically (web app)
 
 **Android (MacroDroid, free):**
 1. Install Khata to your home screen first, so alerts open in the app.
@@ -162,6 +176,7 @@ Appearance (Auto / Light / Dark), Hide amounts (dots instead of figures), Haptic
 | Problem | Try |
 |---|---|
 | An alert was read wrongly or skipped | Fix it in the Paste preview, then [open an issue](https://github.com/chocolatewafer/Khata/issues) with the message text (mask your account number). |
+| Android app isn't picking up alerts | Check *Banks & SMS → Auto*: both switches on, notification access on. Some phones (Xiaomi, Oppo, Vivo, Realme) stop background apps: set Khata's battery use to *Unrestricted* / allow *Autostart*. |
 | Alert filed under the wrong account | Add the last 4 digits to the right account in *Banks & SMS → Linked* or *Accounts*. |
 | Category guessed wrongly | Change it once — Khata remembers names — or add a rule. |
 | No notifications | Check *Preferences → Reminders* and your browser's site permissions; install the app for background reminders. |
