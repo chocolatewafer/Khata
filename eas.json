@@ -1,0 +1,16 @@
+{
+  "cli": { "version": ">=24.0.0", "appVersionSource": "local", "promptToConfigurePushNotifications": false },
+  "build": {
+    "release": {
+      "node": "24.11.0",
+      "distribution": "internal",
+      "credentialsSource": "local",
+      "android": { "image": "latest", "config": "android.yml", "resourceClass": "medium" }
+    },
+    "ios-check": {
+      "node": "24.11.0",
+      "withoutCredentials": true,
+      "ios": { "image": "latest", "scheme": "App", "buildConfiguration": "Release", "config": "ios-unsigned.yml" }
+    }
+  }
+}

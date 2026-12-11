@@ -1,5 +1,32 @@
 # Changelog
 
+## 4.0.0 — December 2026
+
+**Company mode**
+- A second ledger for your company, one tap away on Home and in the sidebar. It has its own accounts, categories, budgets, recurring items and reports. Personal and company money never mix.
+- Debit, Credit, Transfer and Investor buttons right on the company's home.
+- Investors: what each put in, what was paid back, their share of the company and of the profit so far. Investments count towards the balance, never as income.
+- Statement: every entry of a month with debit, credit and running balance, for all accounts or one, with CSV export.
+- Bank alerts go to whichever ledger holds that account.
+
+**New look**
+- New logo: the K of Khata drawn as an open ledger.
+- Calmer Home, deeper espresso balance card, softly tinted icons, clearer small text, even spacing.
+- Shorter animations, screens loaded ahead of time and lists drawn as you scroll. Activity has no 500-entry limit any more.
+- The floating calculator is off by default (Preferences). The add sheet's keypad already does sums.
+
+**Apps**
+- iPhone project added. Android gets a themed icon, a proper splash screen and scheduled reminders.
+- The Back button closes the open sheet or dialog first, and asks before dropping what you typed.
+- Exports and backups are saved to Documents/Khata on Android. Before, nothing happened.
+
+**Fixes**
+- Backups cover both ledgers, are checked before anything is replaced, and leave out damaged rows.
+- Amounts keep their paise. `NPR.`, `INR.` and `Rs.500` are read; fees and OTP advice are no longer mistaken for the amount or an OTP.
+- Two different payments with the same reference are both kept; the same payment seen by two apps is kept once.
+- Deleting an account and moving its entries keeps its opening balance. Resuming a paused recurring item no longer posts the gap.
+- The add sheet works on a phone held sideways.
+
 ## 3.1.0 — December 2026
 
 **Khata for Android: alerts file themselves, no helper app**

@@ -16,11 +16,13 @@ export interface Parsed {
   ref?: string;
   /** The untouched source (SMS text or CSV row) used as a duplicate key when there is no reference. */
   raw?: string;
+  /** When the phone received it (epoch ms); tells two identical alerts apart. */
+  at?: number;
   /** ISO code when the charge isn't in the home currency; the amount then needs checking. */
   foreign?: string;
 }
 
-const HOME = String.raw`INR|NPR|NRs\.?|Rs\.?|रु\.?|₹`;
+const HOME = String.raw`INR\.?|NPR\.?|NRs\.?|Rs\.?|रु\.?|₹`;
 const FOREIGN = String.raw`USD|US\$|EUR|€|GBP|£|AED|SGD|AUD|CAD|JPY|THB|MYR`;
 const MONEY = new RegExp(String.raw`(${HOME}|${FOREIGN})\s*([\d,]+(?:\.\d{1,2})?)`, 'gi');
 const AMOUNT_BARE = /(?:debited|credited)\s+(?:by|for|with)\s+([\d,]+(?:\.\d{1,2})?)/i;
@@ -29,13 +31,17 @@ const CREDIT = /\b(credited|credit(?!\s*card)|received|deposited|refund(?:ed)?|r
 // an amount right after one of these is a balance or limit, not the transaction
 const NOT_TXN_AMOUNT = /(?:bal(?:ance)?|avl|avail(?:able)?|limit|lmt|outstanding|o\/s|due|min(?:imum)?|total)\W{0,12}$/i;
 // never a completed transaction
+/** Safety advice printed under real alerts ("Never share your OTP"), which must not read as an OTP message. */
+const ADVICE = /\b(?:never|do not|don'?t|dont|does not|will not|won'?t)\b[^.!\n]{0,60}\b(?:otp|pin|cvv|password)\b[^.!\n]*[.!]?/gi;
 const NOISE = /\b(otp|one[- ]time password|verification code|will be (?:debited|credited|deducted)|is due|requested|request(?:ing)? money|has requested|failed|declined|unsuccessful|could not be|insufficient)\b/i;
 // marketing language: only rejected when there's no masked account / card number or reference to vouch for it
 const PROMO = /\b(apply now|offer|win|up ?to|t&c|click|download|avail|eligible|pre-?approved|voucher|coupon|get flat|hurry)\b/i;
 const MASKED = /(?:[xX*#]{2,}\s?\d{2,6}|(?:a\/c|acct?|account|card)(?:\s*no\.?)?\s*[:#-]?\s*\d{3,})/;
 const CARD_BILL = /received towards your .*credit card|credit card.*payment.*received|payment .* received .*card ending/i;
 const LAST4 = /(?:a\/c|acct?|account|card)(?:\s*(?:no\.?|number|ending(?:\s+in)?|ending\s+with))?\s*[:#-]?\s*[\dxX*.#-]*?(\d{3,4})\b/i;
-const REF = /(?:\b(?:ref(?:erence)?|utr|rrn|txn(?:\s*id)?|transaction id|upi ref|imps ref)(?:\s*no)?\.?\s*[:#-]?\s*|\bupi\/(?:p2[ma]\/)?|\/)([A-Z0-9]{9,22})\b/i;
+// fees, taxes and rewards are only the amount when nothing else is
+const SIDE_AMOUNT = /(?:fee|fees|charges?|gst|vat|tax|cashback|reward|points?)(?:\s+of)?\W{0,6}$/i;
+const REF = /(?:\b(?:ref(?:erence)?|utr|rrn|txn(?:\s*id)?|transaction id|upi ref|imps ref)(?:\s*no)?\.?\s*[:#-]?\s*|\bupi\/(?:p2[ma]\/)?|\/)((?=[A-Z]{0,8}\d)[A-Z0-9]{9,22})\b/i;
 const STOP = String.raw`(?=\s+(?:on|ref|refno|upi|via|avl|bal|not|if|using|thru|through|dt|dated|successfully|is|has|for|from|to)\b|[.,;:(|]|\s*$)`;
 const NOT_PARTY = String.raw`(?!a\/c|acct?\b|account|your|card|rs\b|inr\b|npr\b|nrs\b|₹|you\b|atm\b|upi\b|mobile\b)`;
 const PARTY = String.raw`(?:vpa\s+)?([A-Za-z][\w&'@*/ -]{1,40}?)`;
@@ -67,7 +73,7 @@ const positions = (re: RegExp, text: string) => [...text.matchAll(re)].map((m) =
  */
 export function parseSms(raw: string, sender = ''): Parsed | null {
   const text = raw.replace(/\s+/g, ' ').trim();
-  if (!text || NOISE.test(text) || CARD_BILL.test(text)) return null;
+  if (!text || NOISE.test(text.replace(ADVICE, ' ')) || CARD_BILL.test(text)) return null;
   if (PROMO.test(text) && !MASKED.test(text) && !REF.test(text)) return null;
 
   const debits = positions(DEBIT, text);
@@ -76,10 +82,13 @@ export function parseSms(raw: string, sender = ''): Parsed | null {
   if (!verbs.length) return null;
 
   // candidate amounts that aren't balances or limits; choose the one closest to a verb
-  const cands = [...text.matchAll(MONEY)]
-    .filter((m) => !NOT_TXN_AMOUNT.test(text.slice(Math.max(0, m.index! - 24), m.index)))
+  const before = (i: number) => text.slice(Math.max(0, i - 24), i);
+  const all = [...text.matchAll(MONEY)]
+    .filter((m) => !NOT_TXN_AMOUNT.test(before(m.index!)))
     .map((m) => ({ at: m.index!, cur: m[1], amount: num(m[2]) }))
     .filter((c) => c.amount > 0);
+  const main = all.filter((c) => !SIDE_AMOUNT.test(before(c.at)));
+  const cands = main.length ? main : all;
   let pick: { at: number; cur?: string; amount: number } | undefined;
   let best = Infinity;
   for (const c of cands) {
@@ -179,8 +188,9 @@ export function toCsv(rows: (string | number | undefined)[][]) {
 function signed(cell: string) {
   const s = cell.trim();
   if (!s) return 0;
-  const v = num(s.replace(/[^\d.,]/g, '')) || 0;
-  if (/^\(.*\)$/.test(s) || /^-/.test(s) || /\bdr\.?$/i.test(s)) return -v;
+  // read from the first digit, so the dot in "Rs.500" isn't taken for a decimal point
+  const v = num(/\d[\d,]*(?:\.\d+)?/.exec(s)?.[0] ?? '') || 0;
+  if (/^\(.*\)$/.test(s) || /^[^\d]*[-−]/.test(s) || /\bdr\.?$/i.test(s)) return -v;
   return v;
 }
 
@@ -195,10 +205,10 @@ export function parseStatement(rows: string[][]): Parsed[] & { skipped?: number 
   const col = (re: RegExp, not?: RegExp) => head.findIndex((h) => re.test(h) && !(not && not.test(h)));
   const iDate = col(/date/, /value date/) >= 0 ? col(/date/, /value date/) : col(/date/);
   const iName = col(/narration|description|particular|details|remark|^name$|merchant|payee/);
-  const iDebit = col(/debit|withdraw/);
-  const iCredit = col(/credit|deposit/);
+  const iDebit = col(/debit|withdraw/, /credit|deposit|type|flag|indicator/);
+  const iCredit = col(/credit|deposit/, /debit|withdraw|card|type|flag|indicator/);
   const iAmount = col(/amount|^amt/, /debit|credit|withdraw|deposit|balance/);
-  const iType = col(/^type$|dr\s*\/\s*cr|cr\s*\/\s*dr/);
+  const iType = col(/^type$|(?:txn|tran(?:saction)?)\.?\s*type|dr\s*\/\s*cr|cr\s*\/\s*dr|debit\s*\/\s*credit|credit\s*\/\s*debit|indicator/);
   const iCat = col(/category/);
   const iAcc = col(/^account$/);
   const iNote = col(/^note|^comment/);
@@ -206,6 +216,8 @@ export function parseStatement(rows: string[][]): Parsed[] & { skipped?: number 
   // a plain amount column is signed when any row is negative or marked Dr/Cr
   const signedCol = iAmount >= 0 && body.some((r) => signed(r[iAmount] ?? '') < 0 || /cr\.?$/i.test(r[iAmount] ?? ''));
 
+  // two identical lines in one statement are two real payments; the second gets its own key
+  const repeats = new Map<string, number>();
   for (const r of body) {
     const date = parseDate(r[iDate] ?? '');
     if (!date) {
@@ -227,6 +239,9 @@ export function parseStatement(rows: string[][]): Parsed[] & { skipped?: number 
       if (/^(income|cr|credit|deposit)/.test(t) || (iType < 0 && signedCol && v > 0)) type = 'income';
     }
     if (!(amount > 0)) continue;
+    const line = r.join('|');
+    const nth = (repeats.get(line) ?? 0) + 1;
+    repeats.set(line, nth);
     out.push({
       amount,
       type,
@@ -235,7 +250,7 @@ export function parseStatement(rows: string[][]): Parsed[] & { skipped?: number 
       categoryName: iCat >= 0 ? r[iCat] : undefined,
       accountName: iAcc >= 0 ? r[iAcc] : undefined,
       note: iNote >= 0 ? r[iNote] : undefined,
-      raw: r.join('|'),
+      raw: nth > 1 ? `${line}#${nth}` : line,
     });
   }
   return out;

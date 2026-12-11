@@ -19,9 +19,10 @@ Log a purchase in two taps, let your bank's SMS alerts fill in the rest, and kee
 
 - **Two taps to log an expense.** Tap **+**, type the amount on the keypad, tap **✓**. The category is already guessed from your habits.
 - **Reads your bank and wallet alerts by itself on Android.** The Android app catches bank SMS and notifications from eSewa, Khalti, PhonePe, Google Pay and your bank's app, with one tap per app and no helper app. On the web: paste, share or auto-forward SMS from ~45 banks and wallets — eSewa, Khalti, IME Pay, Nabil, NIC Asia, Global IME, HDFC, SBI, ICICI, Axis, Kotak, Paytm and more. Amount, merchant, date and account are filled in; OTPs, offers, failed payments and duplicates are skipped.
+- **A second ledger for your company.** Switch between Personal and Company with one tap. The company keeps its own accounts, debits, credits, statement with a running balance, investors, their shares and their payouts.
 - **Private by design.** No account, no server, no tracking. Everything is stored in your browser (IndexedDB) and never leaves the device unless you export a backup.
 - **Works offline.** Install it to your home screen and it opens like a native app, with or without a connection.
-- **Feels native.** Apple-style design language — system font, line icons on coloured tiles, sheets, segmented controls, a floating glass tab bar — in a warm Paisa-inspired palette, with light and dark themes.
+- **Feels native.** Apple-style design language — system font, line icons on softly tinted tiles, sheets, segmented controls, a floating glass tab bar — in a warm Paisa-inspired palette, with light and dark themes.
 
 ## Features
 
@@ -30,6 +31,7 @@ Log a purchase in two taps, let your bank's SMS alerts fill in the rest, and kee
 | **Fast entry** | On-screen keypad that does sums (`120+45`), pre-selected category, one-tap quick picks, Today/Yesterday, notes, labels, receipt photos, Undo everywhere |
 | **Automation** | Android app: built-in SMS and bank-app notification capture, 90-day inbox import. Everywhere: bank/wallet SMS parsing (India + Nepal), auto-forwarding via MacroDroid / Tasker / iOS Shortcuts, share-to-app, CSV statement import, merchant rules, one-tap quick-add links |
 | **Planning** | Budgets (daily/weekly/monthly/yearly, with rollover), savings goals, recurring bills and income that post themselves |
+| **Company** | Debit, Credit, Transfer and Investor buttons on its home, ownership by share, profit share per investor, month statement (debit, credit, balance) with CSV export |
 | **Money in motion** | Transfers, loans lent/borrowed, bill splitter, assets and net worth |
 | **Insight** | Home summary, Activity search with filters, Reports by month/year/custom with category, account and label breakdowns, CSV and PDF export |
 | **Reminders** | Daily "anything to log?" nudge, budget alerts at 80 % / 100 %, bills and loans due tomorrow, weekly backup reminder |
@@ -65,6 +67,7 @@ npm run dev          # http://localhost:5173
 | `npm run preview` | Serve the production build locally |
 | `npm run android:sync` | Build the web app and copy it into the Android project (needs Node 24 for the Capacitor CLI) |
 | `npm run android:apk` | The above, then build a debug APK (needs the Android SDK and JDK 21) |
+| `npm run ios:sync` | Build the web app and copy it into the iPhone project (on a Mac) |
 | `npm run icons` | Re-render the app icons from `scripts/icons.mjs` |
 
 Notifications, offline mode and installing need HTTPS (or `localhost`).
@@ -76,7 +79,8 @@ Khata is a static site — host `dist/` anywhere.
 - **GitHub Pages (this repo):** every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which tests, builds with `BASE=/Khata/` and publishes. A `404.html` copy of the app makes deep links such as `/Khata/silent_add` work.
 - **Netlify / Cloudflare Pages:** build command `npm run build`, output `dist`. `public/_redirects` and `public/_headers` provide the SPA rewrite and security headers.
 - **Vercel:** `vercel.json` provides the same.
-- **Android app:** [`.github/workflows/android.yml`](.github/workflows/android.yml) builds the APK on every push (as a workflow artifact). Pushing a `v*` tag publishes it to Releases. Add the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets to sign release builds.
+- **Android app:** [`.github/workflows/android.yml`](.github/workflows/android.yml) builds the APK on every push (as a workflow artifact). Pushing a `v*` tag publishes it to Releases when it can be signed. Add the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets to sign release builds.
+- **Expo (EAS) builds:** `npx eas-cli build -p android --profile release` gives a signed APK and an AAB for Google Play, using a git-ignored `credentials.json`. `npx eas-cli build -p ios --profile ios-check` compiles the iPhone app without signing. Khata is a Capacitor app, so both run the steps in [`.eas/build/`](.eas/build/).
 - **Any other path or domain:** set `BASE` at build time, e.g. `BASE=/money/ npm run build`. It defaults to `/`.
 
 ## Privacy
@@ -87,7 +91,7 @@ Khata has no backend. Transactions, settings and receipts live in your browser's
 
 - Indian and Nepali banks offer no free API for personal apps, so capture works from the alerts your bank already sends. The Android app reads them itself. A web app can't, so there you paste, share or auto-forward them. iPhone can't give any app access to SMS or other apps' notifications, so Shortcuts remains the route there.
 - The Android app's SMS permission falls under Google Play's restricted-permission policy ("SMS-based money management" exception); it's distributed as an APK from Releases.
-- Reminders arrive in the background only on Android/desktop Chromium with the app installed; elsewhere they appear when you open the app.
+- The Android and iPhone apps schedule reminders with the phone. On the web they arrive in the background only on Android/desktop Chromium with the app installed; elsewhere they appear when you open it.
 - On iPhone, automation links open in Safari, whose storage is separate from a home-screen app.
 - Single currency per ledger; foreign-currency card charges are flagged for you to convert.
 

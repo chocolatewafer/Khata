@@ -1,0 +1,5 @@
+# the Linux and Mac builders need plain line endings, also when the checkout is on Windows
+gradlew text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.bat text eol=crlf

@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useRows } from '../lib/live';
 import { db, type Budget } from '../db';
 import { budgetStatus } from '../lib/automation';
 import { money, prettyDate, todayISO } from '../lib/format';
@@ -8,9 +8,9 @@ import '../styles/screens-b.css';
 export const PERIODS = ['daily', 'weekly', 'monthly', 'yearly'].map((p) => ({ value: p, label: p[0].toUpperCase() + p.slice(1) }));
 
 export function Budgets() {
-  const categories = useLiveQuery(() => db.categories.where('kind').equals('expense').toArray()) ?? [];
-  const txs = useLiveQuery(() => db.txs.where('type').equals('expense').toArray()) ?? [];
-  const budgets = useLiveQuery(() => db.budgets.toArray()) ?? [];
+  const categories = useRows('categories').filter((c) => c.kind === 'expense');
+  const txs = useRows('txs');
+  const budgets = useRows('budgets');
   const all = budgets.map((b) => budgetStatus(b, txs));
   const over = all.filter((s) => s.left < 0).length;
 

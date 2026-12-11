@@ -4,3 +4,12 @@ dist-*
 .playwright-mcp
 *.log
 .DS_Store
+
+# signing keys and store credentials never go in this public repo
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+credentials.json
+google-play-key.json

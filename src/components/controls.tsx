@@ -4,26 +4,22 @@ import { haptic } from '../lib/haptics';
 import { PALETTE_COLORS } from '../lib/icons';
 import { Sheet } from './Sheet';
 
-/** The app mark: an espresso cup with steam that drifts up. */
+/** The app mark: a K drawn as an open ledger, its pages lifting off the spine. Same shapes as scripts/icons.mjs. */
 export function Logo({ still }: { still?: boolean }) {
   // gradient ids must be unique: a copy inside a hidden sidebar would otherwise blank out the visible one
   const id = `logo-${useId().replace(/:/g, '')}`;
   return (
-    <svg viewBox="0 0 512 512" aria-hidden="true">
+    <svg viewBox="0 0 512 512" aria-hidden="true" className={still ? undefined : 'logo-mark'}>
       <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7a5539" /><stop offset="1" stopColor="#3a2618" /></linearGradient>
+        <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5a2f1f" /><stop offset="1" stopColor="#24120b" /></linearGradient>
+        <linearGradient id={`${id}c`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffc2a3" /><stop offset="1" stopColor="#e07f56" /></linearGradient>
+        <linearGradient id={`${id}w`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff8f1" /><stop offset="1" stopColor="#f3dfcd" /></linearGradient>
       </defs>
-      <rect width="512" height="512" fill={`url(#${id})`} />
-      <g transform="translate(256 256) scale(0.92) translate(-256 -256)">
-        <g className={still ? undefined : 'steam'} fill="none" stroke="#f5e6d3" strokeWidth="18" strokeLinecap="round" opacity="0.85">
-          <path d="M206 168c-18-22 18-38 0-62" />
-          <path d="M256 158c-18-22 18-38 0-62" />
-          <path d="M306 168c-18-22 18-38 0-62" />
-        </g>
-        <path d="M140 214h232v54c0 72-52 122-116 122s-116-50-116-122z" fill="#f5e6d3" />
-        <path d="M372 236h18c30 0 48 20 48 44s-18 46-48 46h-30" fill="none" stroke="#f5e6d3" strokeWidth="22" strokeLinecap="round" />
-        <ellipse cx="256" cy="216" rx="116" ry="20" fill="#c98a4b" />
-        <path d="M104 408h304" stroke="#f5e6d3" strokeWidth="22" strokeLinecap="round" />
+      <rect width="512" height="512" fill={`url(#${id}g)`} />
+      <g transform="translate(-2 0)">
+        <rect x="122" y="104" width="62" height="304" rx="31" fill={`url(#${id}w)`} />
+        <path className="logo-page up" d="M208 236V226C208 158 262 104 330 104h48a16 16 0 0 1 16 16v2c0 72-58 130-130 130h-40a16 16 0 0 1-16-16z" fill={`url(#${id}c)`} />
+        <path className="logo-page down" d="M208 276v10c0 68 54 122 122 122h48a16 16 0 0 0 16-16v-2c0-72-58-130-130-130h-40a16 16 0 0 0-16 16z" fill={`url(#${id}w)`} />
       </g>
     </svg>
   );

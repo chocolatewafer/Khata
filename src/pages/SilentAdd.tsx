@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CircleCheck, CircleHelp, Info, TriangleAlert } from 'lucide-react';
-import { db } from '../db';
-import { ingest, resolve, type Resolved } from '../lib/automation';
-import { getSettings, money, todayISO } from '../lib/format';
+import { dbFor } from '../db';
+import { bookFor, ingest, resolve, type Resolved } from '../lib/automation';
+import { getSettings, money, todayISO, type Book } from '../lib/format';
 import { parseSms, type Parsed } from '../lib/parse';
 import { checkAlerts } from '../lib/notify';
 import { haptic } from '../lib/haptics';
@@ -18,7 +18,7 @@ const handled = new Set<string>();
 type Tone = 'ok' | 'warn' | 'info';
 type View =
   | { kind: 'loading' }
-  | { kind: 'confirm'; r: Resolved; sms: boolean; account?: string; category?: string }
+  | { kind: 'confirm'; r: Resolved; book: Book; sms: boolean; account?: string; category?: string }
   | { kind: 'result'; tone: Tone; title: string; sub?: string; paste?: string };
 
 const markDone = () => {
@@ -40,10 +40,10 @@ export function SilentAdd() {
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
 
-  async function add(r: Resolved, sms: boolean) {
+  async function add(r: Resolved, book: Book, sms: boolean) {
     markDone();
     // repeated links are legitimate (two coffees a day), so only SMS is deduplicated
-    const { added } = await ingest([r], sms ? 'sms' : 'link', sms);
+    const { added } = await ingest([r], sms ? 'sms' : 'link', sms, dbFor(book));
     checkAlerts();
     if (added) haptic('success');
     setView(added
@@ -70,8 +70,8 @@ export function SilentAdd() {
 
     const s = getSettings();
     const k = sp?.k ?? q.get('k');
-    const shared = !!sp && !k && q.has('sms') && document.referrer === '';
-    const trusted = (!!s.linkKey && k === s.linkKey) || shared;
+    // any page can open a link, so one without the key (including from the share sheet) asks first
+    const trusted = !!s.linkKey && k === s.linkKey;
 
     let p: Parsed | null;
     if (sp) {
@@ -98,18 +98,20 @@ export function SilentAdd() {
 
     const parsed = p;
     (async () => {
-      const [r] = await resolve([parsed]);
+      const [book] = await bookFor([parsed]);
+      const d = dbFor(book);
+      const [r] = await resolve([parsed], undefined, d);
       const isSms = !!sp;
       if (isSms && r.duplicate) {
         markDone();
         return setView({ kind: 'result', tone: 'info', title: 'Already added', sub: 'This alert is in Khata already.' });
       }
-      if (trusted) return add(r, isSms);
+      if (trusted) return add(r, book, isSms);
       const [acc, cat] = await Promise.all([
-        r.accountId ? db.accounts.get(r.accountId) : undefined,
-        r.categoryId ? db.categories.get(r.categoryId) : undefined,
+        r.accountId ? d.accounts.get(r.accountId) : undefined,
+        r.categoryId ? d.categories.get(r.categoryId) : undefined,
       ]);
-      setView({ kind: 'confirm', r, sms: isSms, account: acc?.name, category: cat?.name });
+      setView({ kind: 'confirm', r, book, sms: isSms, account: acc?.name, category: cat?.name });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, search, hash]);
@@ -127,9 +129,9 @@ export function SilentAdd() {
           {r.type === 'income' ? 'Income' : 'Expense'} · {r.date === todayISO() ? 'Today' : r.date}
           {view.account ? ` · ${view.account}` : ''}{view.category ? ` · ${view.category}` : ''}
         </p>
-        <p className="t-footnote tertiary">This link wasn't made in Khata, so it asks first.</p>
+        <p className="t-footnote tertiary">Shared messages and links made outside Khata ask first.</p>
         <div className="sb-result-actions">
-          <button type="button" className="btn filled lg block" disabled={busy} onClick={async () => { setBusy(true); await add(r, view.sms); setBusy(false); }}>Add</button>
+          <button type="button" className="btn filled lg block" disabled={busy} onClick={async () => { setBusy(true); await add(r, view.book, view.sms); setBusy(false); }}>Add</button>
           <button type="button" className="btn gray lg block" disabled={busy}
             onClick={() => (markDone(), setView({ kind: 'result', tone: 'info', title: 'Not added', sub: 'Nothing was recorded.' }))}>
             Cancel

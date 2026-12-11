@@ -2,9 +2,10 @@ name: Android app
 
 # Builds the Khata Android app (the web app plus the built-in SMS / bank-app capture).
 # Every run uploads a debug APK as a workflow artifact. Pushing a tag like v3.1.0 also
-# publishes the APK on the repository's Releases page, which the web app links to.
+# publishes the signed APK on the repository's Releases page, which the web app links to.
 # Optional release signing: set the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-# ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD; without them the release asset is the debug build.
+# ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD; without them nothing is published and the signed
+# APK is attached to the release by hand.
 
 on:
   push:
@@ -59,7 +60,8 @@ jobs:
           name: khata-android
           path: out/*.apk
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        # only a build signed with the permanent key: a debug one can't update an installed app
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_KEYSTORE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" out/khata.apk --title "Khata $GITHUB_REF_NAME" --generate-notes || gh release upload "$GITHUB_REF_NAME" out/khata.apk --clobber

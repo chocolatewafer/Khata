@@ -39,6 +39,10 @@ public final class CaptureStore {
             + "refund(?:ed)?|deposited|txn|transaction|payment)\\b|\\b(?:rs|inr|npr|nrs)(?![a-z])|₹|रु",
         Pattern.CASE_INSENSITIVE
     );
+    /** One-time passwords are never stored, unless the text also says money has already moved ("Never share your OTP" footers). */
+    private static final Pattern OTP = Pattern.compile("\\b(?:otp|one[- ]time password|verification code)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MOVED = Pattern.compile(
+        "\\b(?:debited|credited|withdrawn|deposited|spent|deducted|received)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern DIGIT = Pattern.compile("\\d");
 
     private static final Object LOCK = new Object();
@@ -50,7 +54,9 @@ public final class CaptureStore {
     }
 
     public static boolean looksFinancial(String text) {
-        return text != null && text.length() >= 12 && DIGIT.matcher(text).find() && MONEY_WORDS.matcher(text).find();
+        if (text == null || text.length() < 12) return false;
+        if (OTP.matcher(text).find() && !MOVED.matcher(text).find()) return false;
+        return DIGIT.matcher(text).find() && MONEY_WORDS.matcher(text).find();
     }
 
     public static boolean smsEnabled(Context c) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- status bar icon: the logo's shapes in plain white (Android only uses the outline) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="340" android:viewportHeight="340">
+    <group android:translateX="-88" android:translateY="-86">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M153,104a31,31 0 0 1 31,31v242a31,31 0 0 1 -62,0v-242a31,31 0 0 1 31,-31z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M208,236V226C208,158 262,104 330,104h48a16,16 0 0 1 16,16v2c0,72 -58,130 -130,130h-40a16,16 0 0 1 -16,-16z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M208,276v10c0,68 54,122 122,122h48a16,16 0 0 0 16,-16v-2c0,-72 -58,-130 -130,-130h-40a16,16 0 0 0 -16,16z" />
+    </group>
+</vector>

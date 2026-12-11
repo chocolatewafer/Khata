@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useRows } from '../lib/live';
 import { Check, ChevronLeft, Search } from 'lucide-react';
 import { db } from '../db';
-import { setSettings, type Settings } from '../lib/format';
+import { getSettings, setSettings, type Settings } from '../lib/format';
 import { PALETTE } from '../lib/icons';
 import { enableNotifications, notificationsSupported } from '../lib/notify';
+import { isAndroidApp } from '../lib/native';
 import { monogram, PROVIDERS } from '../lib/providers';
 import { promptInstall, useInstall } from '../lib/pwa';
 import { IconTile, List, Logo, Row } from '../components/ui';
@@ -23,13 +24,13 @@ export function Welcome() {
   const navigate = useNavigate();
   const install = useInstall();
   const [step, setStep] = useState(0);
-  const [country, setCountry] = useState<Settings['country']>('NP');
-  const [currency, setCurrency] = useState('NPR');
+  const [country, setCountry] = useState<Settings['country']>(() => (getSettings().onboarded ? getSettings().country : 'NP'));
+  const [currency, setCurrency] = useState(() => (getSettings().onboarded ? getSettings().currency : 'NPR'));
   const [picked, setPicked] = useState<string[]>([]);
   const [q, setQ] = useState('');
   const [remind, setRemind] = useState(notificationsSupported());
   const [busy, setBusy] = useState(false);
-  const linked = new Set(useLiveQuery(async () => (await db.accounts.toArray()).map((a) => a.provider).filter((p): p is string => !!p)) ?? []);
+  const linked = new Set(useRows('accounts').map((a) => a.provider).filter((p): p is string => !!p));
 
   const list = PROVIDERS.filter((p) => p.country === country && (!q || p.name.toLowerCase().includes(q.toLowerCase())));
   const fresh = picked.filter((id) => !linked.has(id));
@@ -61,9 +62,10 @@ export function Welcome() {
           }));
         });
       }
-      if (remind) await enableNotifications().catch(() => undefined);
       setSettings({ onboarded: true });
       navigate('/', { replace: true });
+      // asked last and not waited for: an unanswered permission prompt must not hold up the app
+      if (remind) void enableNotifications().catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -84,7 +86,7 @@ export function Welcome() {
         <p className="t-body secondary">Track spending in seconds. Everything stays on this device: no account, no server.</p>
         <ul className="sb-onb-points">
           <li><IconTile name="zap" color={PALETTE.orange} /><span><b>Fast to log</b><br /><span className="secondary">Amount, category, done.</span></span></li>
-          <li><IconTile name="smartphone" color={PALETTE.blue} /><span><b>Reads bank alerts</b><br /><span className="secondary">Paste or forward SMS from your bank or wallet.</span></span></li>
+          <li><IconTile name="smartphone" color={PALETTE.blue} /><span><b>Reads bank alerts</b><br /><span className="secondary">{isAndroidApp() ? 'SMS from your bank or wallet file themselves.' : 'Paste or forward SMS from your bank or wallet.'}</span></span></li>
           <li><IconTile name="shield" color={PALETTE.green} /><span><b>Private</b><br /><span className="secondary">Your ledger never leaves your phone.</span></span></li>
         </ul>
       </>

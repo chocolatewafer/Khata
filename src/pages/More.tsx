@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { Link, useNavigate } from 'react-router-dom';
+import { useRows, useTable } from '../lib/live';
 import { ArrowDownLeft, ArrowUpRight, Check, MapPin, Settings, Trash2, User } from 'lucide-react';
-import { db, TABLES, type Account, type Asset, type Category, type Goal, type Loan, type Recurring, type Split, type Tag, type Tx } from '../db';
+import { db, type Account, type Asset, type Category, type Goal, type Loan, type Recurring, type Split, type Tag, type Tx } from '../db';
 import { balances, processRecurring, totals } from '../lib/automation';
-import { fromISO, getSettings, money, periodRange, prettyDate, setSettings, todayISO, useSettings } from '../lib/format';
+import { addCycle, fromISO, getSettings, money, periodRange, prettyDate, setSettings, todayISO, useSettings } from '../lib/format';
 import { ACCOUNT_ICONS, PALETTE } from '../lib/icons';
 import {
   actionSheet, AmountPrompt, confirm, DockSeg, EntityManager, Field, IconTile, List, Money, Row, Screen, Segmented, Sheet, Switch, tintFor, useApp, useFab,
@@ -14,7 +14,9 @@ import { checkAlerts, enableNotifications, notificationsSupported, permission, s
 import { promptInstall, useInstall } from '../lib/pwa';
 import { monogram } from '../lib/providers';
 import { PERIODS } from './Budgets';
-import { download } from './download';
+import { applyBackup, makeBackup, readBackup, type Backup } from '../lib/backup';
+import { saveFile } from '../lib/files';
+import { switchBook } from '../lib/book';
 import '../styles/screens-b.css';
 
 const sum = (list: { amount: number }[]) => list.reduce((s, x) => s + x.amount, 0);
@@ -82,6 +84,9 @@ async function deleteAccount(a: Account, toast: (m: string) => void) {
       });
       await db.recurring.where('id').anyOf(recIds).modify({ accountId: target });
       await db.templates.where('id').anyOf(tplIds).modify({ accountId: target });
+      // a transfer between the two would now go from the account to itself
+      await db.txs.where('type').equals('transfer').filter((t) => t.accountId === t.toAccountId).delete();
+      await db.accounts.where('id').equals(target).modify((t) => void (t.opening = (t.opening || 0) + (a.opening || 0)));
       await db.accounts.delete(a.id);
     });
     forgetLast();
@@ -109,8 +114,8 @@ async function deleteAccount(a: Account, toast: (m: string) => void) {
 
 export function Accounts() {
   const { toast } = useApp();
-  const txs = useLiveQuery(() => db.txs.toArray()) ?? [];
-  const accounts = useLiveQuery(() => db.accounts.toArray());
+  const txs = useRows('txs');
+  const accounts = useTable('accounts');
   const bal = balances(accounts ?? [], txs);
   const month = periodRange('monthly');
   const net = [...bal.values()].reduce((s, v) => s + v, 0);
@@ -193,11 +198,8 @@ async function deleteCategory(c: Category) {
 
 export function Categories() {
   const [kind, setKind] = useState<Category['kind']>('expense');
-  const counts = useLiveQuery(async () => {
-    const m = new Map<number, number>();
-    await db.txs.each((t) => t.categoryId != null && m.set(t.categoryId, (m.get(t.categoryId) ?? 0) + 1));
-    return m;
-  }) ?? new Map<number, number>();
+  const counts = new Map<number, number>();
+  for (const t of useRows('txs')) if (t.categoryId != null) counts.set(t.categoryId, (counts.get(t.categoryId) ?? 0) + 1);
   return (
     <Screen title="Categories" back className="sb">
       <Segmented value={kind} options={[['expense', 'Expense'], ['income', 'Income']] as const} onChange={setKind} aria-label="Category type" />
@@ -274,14 +276,14 @@ export function Goals() {
 /* ---------------------------------------------------------------- Loans */
 
 export function Loans() {
-  const loans = useLiveQuery(() => db.loans.toArray()) ?? [];
+  const loans = useRows('loans');
   const [paying, setPaying] = useState<Loan | null>(null);
   const [tab, setTab] = useState<Loan['direction']>('lent');
   const left = (l: Loan) => Math.max(0, l.amount - sum(l.payments));
   const lent = loans.filter((l) => l.direction === 'lent').reduce((s, l) => s + left(l), 0);
   const owed = loans.filter((l) => l.direction === 'borrowed').reduce((s, l) => s + left(l), 0);
   return (
-    <Screen title="Loans" back className="sb">
+    <Screen title={getSettings().book === 'company' ? 'Dues' : 'Loans'} back className="sb">
       <section className="card sb-summary" aria-label="Loan balance">
         <span className="t-footnote secondary">{lent >= owed ? 'You are owed, net' : 'You owe, net'}</span>
         <Money value={Math.abs(lent - owed)} size="xl" sign={false} className={lent >= owed ? 'pos' : 'neg'} />
@@ -321,7 +323,7 @@ export function Loans() {
       />
       <DockSeg value={tab} options={[['lent', 'Lent'], ['borrowed', 'Borrowed']] as const} onChange={setTab} aria-label="Loans" />
       {paying && (
-        <AmountPrompt title={`Payment from ${paying.person}`} onClose={() => setPaying(null)}
+        <AmountPrompt title={paying.direction === 'lent' ? `Payment from ${paying.person}` : `Payment to ${paying.person}`} onClose={() => setPaying(null)}
           onSave={(amount, date) => db.loans.update(paying.id, { payments: [...paying.payments, { amount, date }] })} />
       )}
     </Screen>
@@ -333,9 +335,9 @@ export function Loans() {
 const PER_MONTH = { daily: 30.44, weekly: 4.35, monthly: 1, yearly: 1 / 12 };
 
 export function RecurringPage() {
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
-  const items = useLiveQuery(() => db.recurring.toArray()) ?? [];
+  const accounts = useRows('accounts');
+  const categories = useRows('categories');
+  const items = useRows('recurring');
   const [tab, setTab] = useState<'active' | 'paused'>('active');
   const live = items.filter((r) => r.active);
   const monthly = (type: Recurring['type']) => live.filter((r) => r.type === type).reduce((s, r) => s + r.amount * PER_MONTH[r.cycle], 0);
@@ -372,7 +374,13 @@ export function RecurringPage() {
           { key: 'active', label: 'Active', type: 'checkbox' },
         ]}
         // monthly and yearly items keep this day of the month, even after a short month
-        prepare={(r) => ({ ...r, anchor: r.nextDate ? fromISO(r.nextDate).getDate() : r.anchor })}
+        prepare={(r) => {
+          const anchor = r.nextDate ? fromISO(r.nextDate).getDate() : r.anchor;
+          let nextDate = r.nextDate;
+          // resuming a paused item carries on from its next date; what was due while it was paused isn't posted
+          if (r.active && items.find((x) => x.id === r.id)?.active === false) while (nextDate < todayISO()) nextDate = addCycle(nextDate, r.cycle, anchor);
+          return { ...r, nextDate, anchor };
+        }}
         row={(r) => {
           const c = categories.find((x) => x.id === r.categoryId);
           const acc = accounts.find((a) => a.id === r.accountId);
@@ -394,9 +402,9 @@ export function RecurringPage() {
 /* ---------------------------------------------------------------- Assets */
 
 export function Assets() {
-  const txs = useLiveQuery(() => db.txs.toArray()) ?? [];
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const assets = useLiveQuery(() => db.assets.toArray()) ?? [];
+  const txs = useRows('txs');
+  const accounts = useRows('accounts');
+  const assets = useRows('assets');
   const cash = [...balances(accounts, txs).values()].reduce((s, v) => s + v, 0);
   const invested = assets.reduce((s, a) => s + a.value, 0);
   return (
@@ -429,7 +437,7 @@ export function Assets() {
 /* ---------------------------------------------------------------- Labels, people, places */
 
 export function Tags() {
-  const txs = useLiveQuery(() => db.txs.toArray()) ?? [];
+  const txs = useRows('txs');
   const [kind, setKind] = useState<Tag['kind']>('label');
   return (
     <Screen title={{ label: 'Labels', person: 'People', place: 'Places' }[kind]} back className="sb">
@@ -477,7 +485,8 @@ const BLANK_SPLIT = { name: '', total: '', paidBy: 'Me', people: 'Me, ' };
 
 export function Splits() {
   const { toast } = useApp();
-  const splits = useLiveQuery(() => db.splits.reverse().toArray());
+  const allSplits = useTable('splits');
+  const splits = allSplits && [...allSplits].reverse();
   const [tab, setTab] = useState<'active' | 'settled'>('active');
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(BLANK_SPLIT);
@@ -582,28 +591,6 @@ export function Splits() {
 /* ---------------------------------------------------------------- Preferences */
 
 const CURRENCIES = ['NPR', 'INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD', 'JPY', 'BDT', 'LKR', 'PKR'];
-const BACKUP_TABLES = TABLES.filter((t) => t !== 'kv');
-
-// receipts are Blobs, which JSON can't hold; they travel as data URLs inside the backup
-const toDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
-  const r = new FileReader();
-  r.onload = () => res(r.result as string);
-  r.onerror = () => rej(r.error);
-  r.readAsDataURL(b);
-});
-function fromDataUrl(u: string): Blob | undefined {
-  const m = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(u);
-  if (!m) return undefined;
-  try {
-    const bin = atob(m[2].replace(/\s/g, ''));
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new Blob([bytes], { type: m[1] });
-  } catch {
-    return undefined;
-  }
-}
-
 function Notifications() {
   const s = useSettings();
   const { toast } = useApp();
@@ -622,7 +609,7 @@ function Notifications() {
     return (
       <List header="Reminders" footer={perm === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings, then come back.' : 'A daily nudge, budget alerts and bills coming due.'}>
         <Row icon="calendar" color={PALETTE.red} title="Reminders"
-          value={perm !== 'denied' ? <button type="button" className="btn filled sm" onClick={async () => setPerm(await enableNotifications() as NotificationPermission)}>Allow</button> : undefined} />
+          value={perm !== 'denied' ? <button type="button" className="btn filled sm" onClick={async () => setPerm((await enableNotifications()) as NotificationPermission)}>Allow</button> : undefined} />
       </List>
     );
   }
@@ -649,57 +636,45 @@ export function SettingsPage() {
   const s = useSettings();
   const install = useInstall();
   const { toast } = useApp();
+  const navigate = useNavigate();
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
   async function backup() {
     try {
-      const data: Record<string, unknown> = { app: 'khata', version: 3, created: new Date().toISOString(), settings: getSettings() };
-      for (const t of BACKUP_TABLES) data[t] = await db.table(t).toArray();
-      data.txs = await Promise.all((data.txs as Tx[]).map(async (t) => (t.photo ? { ...t, photo: await toDataUrl(t.photo) } : t)));
-      download(`khata-backup-${todayISO()}.json`, JSON.stringify(data), 'application/json');
-      setSettings({ lastBackup: todayISO() });
-      toast('Backup downloaded. Keep it somewhere safe, like Google Drive.');
+      const { saved, message } = await saveFile(`khata-backup-${todayISO()}.json`, await makeBackup(), 'application/json');
+      if (saved) setSettings({ lastBackup: todayISO() });
+      if (saved || message) toast(message ?? 'Backup saved. Keep a copy somewhere safe, like Google Drive.');
     } catch (e) {
       toast(`Couldn't make a backup: ${(e as Error).message}`);
     }
   }
 
   async function restore(f: File) {
-    let data: Record<string, unknown>;
+    let b: Backup;
     try {
-      data = JSON.parse(await f.text());
-      if (!data || typeof data !== 'object' || data.app !== 'khata') throw new Error();
+      b = readBackup(await f.text());
     } catch {
       toast("That file isn't a Khata backup");
       return;
     }
-    const n = Array.isArray(data.txs) ? data.txs.length : 0;
-    const when = typeof data.created === 'string' ? ` from ${prettyDate(data.created.slice(0, 10))}` : '';
+    const n = b.personal.txs.length;
+    const c = b.company?.txs.length;
     const ok = await confirm({
       title: 'Replace everything with this backup?',
-      message: `The backup${when} has ${plural(n, 'transaction')}. Everything in Khata now will be replaced. This can’t be undone.`,
+      message: [
+        `The backup${b.created ? ` from ${prettyDate(b.created)}` : ''} has ${plural(n, 'personal transaction')}${c != null ? ` and ${c} for ${b.settings.company?.name ?? 'your company'}` : ''}.`,
+        b.dropped ? `${plural(b.dropped, 'damaged entry', 'damaged entries')} will be left out.` : '',
+        c == null && s.company ? `It has no company book, so ${s.company.name} stays as it is.` : '',
+        'What it replaces can’t be brought back.',
+      ].filter(Boolean).join(' '),
       confirmLabel: 'Replace',
       destructive: true,
     });
     if (!ok) return;
     setBusy(true);
     try {
-      const rows = (t: string) => (Array.isArray(data[t]) ? (data[t] as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
-      const txs = rows('txs').map((t) => {
-        const { photo, ...rest } = t;
-        const blob = typeof photo === 'string' && photo.startsWith('data:image/') ? fromDataUrl(photo) : undefined;
-        return blob ? { ...rest, photo: blob } : rest;
-      });
-      await db.transaction('rw', BACKUP_TABLES.map((t) => db.table(t)), async () => {
-        for (const t of BACKUP_TABLES) {
-          await db.table(t).clear();
-          const list = t === 'txs' ? txs : rows(t);
-          if (list.length) await db.table(t).bulkAdd(list);
-        }
-      });
-      const saved = data.settings && typeof data.settings === 'object' ? (data.settings as Partial<ReturnType<typeof getSettings>>) : {};
-      setSettings({ ...saved, linkKey: saved.linkKey || getSettings().linkKey, onboarded: true });
+      await applyBackup(b);
       await processRecurring();
       await checkAlerts();
       toast('Backup restored');
@@ -711,7 +686,7 @@ export function SettingsPage() {
   }
 
   async function wipe() {
-    const ok = await confirm({ title: 'Delete all transactions?', message: 'Accounts, categories, budgets and rules are kept. This can’t be undone.', confirmLabel: 'Delete all', destructive: true });
+    const ok = await confirm({ title: s.book === 'company' ? `Delete all transactions of ${s.company?.name ?? 'the company'}?` : 'Delete all personal transactions?', message: 'Accounts, categories, budgets and rules are kept. This can’t be undone.', confirmLabel: 'Delete all', destructive: true });
     if (!ok) return;
     await db.txs.clear();
     toast('All transactions deleted');
@@ -726,6 +701,16 @@ export function SettingsPage() {
         <Row icon="shield" color={PALETTE.gray} title="Hide amounts" subtitle="Shows dots instead of figures in public" accessory="switch" checked={s.hide} onToggle={(hide) => setSettings({ hide })} />
         <Row icon="smartphone" color={PALETTE.pink} title="Haptics" subtitle="A light tap on Android when you press keys" accessory="switch" checked={s.haptics} onToggle={(haptics) => setSettings({ haptics })} />
         <Row icon="percent" color={PALETTE.orange} title="Calculator pill" subtitle="A floating calculator on every screen" accessory="switch" checked={s.calculator} onToggle={(calculator) => setSettings({ calculator })} />
+      </List>
+
+      <List header="Company" footer="Company money is kept in its own ledger, with its own accounts and reports.">
+        {s.company ? (
+          <Row icon="building" color={PALETTE.brown} title="Name"
+            value={<input className="sb-name" aria-label="Company name" defaultValue={s.company.name}
+              onBlur={(e) => e.target.value.trim() && setSettings({ company: { ...s.company!, name: e.target.value.trim() } })} />} />
+        ) : (
+          <Row icon="building" color={PALETTE.brown} title="Track a company" subtitle="Accounts, debits, credits and investors" onClick={() => (switchBook('company'), navigate('/'))} />
+        )}
       </List>
 
       <List header="Region" footer="Country decides which banks and wallets are suggested.">
