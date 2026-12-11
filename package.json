@@ -1,6 +1,6 @@
 {
   "name": "khata",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "description": "A calm, private, offline ledger for personal and company money in India and Nepal. Reads bank and wallet SMS.",
   "author": "Chocolate Wafer (https://github.com/chocolatewafer)",

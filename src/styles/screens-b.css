@@ -171,3 +171,19 @@
 @media (max-width: 379px) { .seg.sb-dockseg button { padding: 0 6px; font-size: 14px; } }
 
 .sb-name { width: 180px; min-height: 36px; padding: 6px 10px; text-align: right; border-radius: 10px; }
+
+/* ---- Import from the template ---- */
+.im-steps { gap: 22px; }
+.im-steps li > div { display: grid; gap: 4px; justify-items: start; min-width: 0; padding-top: 4px; }
+.im-steps .btn { margin-top: 8px; }
+.im-steps label.btn { position: relative; }
+.im-steps label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.im-problems { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
+.im-problems span { display: block; color: var(--label-2); }
+.im-warn { color: var(--warning); white-space: normal; }
+.im-entries summary { cursor: pointer; font-weight: 600; min-height: 28px; line-height: 28px; }
+.im-entries > .form { margin-top: 12px; }
+.im-entries ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.im-entries li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 0.5px solid var(--separator); }
+.im-entries li > span { display: grid; min-width: 0; }
+.im-entries li b { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -27,6 +27,7 @@ const loaders = {
   reports: () => import('./pages/Reports'),
   budgets: () => import('./pages/Budgets'),
   connect: () => import('./pages/Automation'),
+  import: () => import('./pages/Import'),
   silent: () => import('./pages/SilentAdd'),
   welcome: () => import('./pages/Welcome'),
   about: () => import('./pages/About'),
@@ -57,6 +58,7 @@ const TagsPage = page(loaders.more, 'Tags');
 const Reports = page(loaders.reports, 'Reports');
 const Budgets = page(loaders.budgets, 'Budgets');
 const Connect = page(loaders.connect, 'Connect');
+const ImportPage = page(loaders.import, 'Import');
 const SilentAdd = page(loaders.silent, 'SilentAdd');
 const Welcome = page(loaders.welcome, 'Welcome');
 const About = page(loaders.about, 'About');
@@ -273,6 +275,7 @@ export function App() {
               <Route path="/budgets" element={<Budgets />} />
               <Route path="/recurring" element={<RecurringPage />} />
               <Route path="/connect" element={<Connect />} />
+              <Route path="/import" element={<ImportPage />} />
               <Route path="/automation" element={<Navigate to="/connect" replace />} />
               <Route path="/silent_add" element={<SilentAdd />} />
               <Route path="/welcome" element={<Welcome />} />

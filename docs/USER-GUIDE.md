@@ -122,8 +122,27 @@ In the Auto tab, build a link for something you buy often (e.g. Coffee, Rs 120, 
 
 Link parameters: `amount` (required), `type` (`expense`/`income`), `name`, `account`, `category`, `description`, `date` (`yyyy-mm-dd`), `k` (your key) — or `sms` (+ optional `from`) with an alert's text.
 
+### Import accounts and history
+For moving everything in at once: **Preferences → Import accounts and history** (also on the Accounts page). It fills the ledger that is open, Personal or Company.
+
+1. **Download the template.** The example rows show each kind of row and are ignored on import.
+2. **Copy the instructions** and give them to any AI with the template and your statements.
+3. **Upload the filled file**, or paste the AI's answer. Compare the balances shown with your bank app, then tap **Add all**.
+
+| Column | What goes in it |
+|---|---|
+| `type` | `account`, `expense`, `income`, `transfer`; for a company also `investor`, `invest`, `payout` |
+| `date` | `yyyy-mm-dd`, English calendar |
+| `name` | Shop, person, account or investor |
+| `amount` | Digits only. For `account`, its balance at the end of `date` (no date: the balance before the first entry). For `investor`, the number of shares |
+| `account`, `to_account` | Account used; `to_account` only for transfers |
+| `category`, `note` | Optional |
+| `account_kind`, `last4` | For `account` rows: bank, cash, card or wallet, and the last digits, which also match bank SMS |
+
+Rows with a problem are listed and left out; *Copy problems for the AI* gets you a corrected file. Uploading the same file again adds nothing twice. An account that already has entries of its own keeps its starting balance.
+
 ### Statement
-Download your statement from net banking or your wallet as **CSV** (if it only offers Excel, open it and *Save as CSV*). Choose the file — Khata finds the date, description and debit/credit (or signed amount, `Cr`/`Dr`, `(500)`) columns by itself and tells you if any rows couldn't be read. Exports from other expense apps work too; there's a blank template to download.
+Download your statement from net banking or your wallet as **CSV** (if it only offers Excel, open it and *Save as CSV*). Choose the file — Khata finds the date, description and debit/credit (or signed amount, `Cr`/`Dr`, `(500)`) columns by itself and tells you if any rows couldn't be read. Exports from other expense apps work too.
 
 ### Rules
 "When the name contains *X*, use category *Y*." Rules beat Khata's built-in merchant guesses (Swiggy, Daraz, Pathao, NEA, Bhatbhateni…) and apply to SMS, statements, links and the add form.
