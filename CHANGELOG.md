@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1.1 — December 2026
+
+- Phone apps keep their own safety copy of both ledgers and put it back if the phone damages the stored data, for example when it loses power during a save. Before, Khata would have opened empty.
+- Khata explains what it reads, and why, before Android asks for SMS or notification access.
+- Privacy policy, linked from About.
+
 ## 4.1.0 — December 2026
 
 - **Import accounts and history:** download one CSV template, have an AI fill it from your statements, and upload it. It brings in accounts with balances, spending, income and transfers, plus investors, shares and payouts for a company.

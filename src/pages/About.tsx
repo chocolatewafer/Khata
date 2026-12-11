@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { PALETTE } from '../lib/icons';
-import { List, Logo, Row, Screen } from '../components/ui';
+import { IconTile, List, Logo, Row, Screen } from '../components/ui';
 import '../styles/screens-b.css';
 
 const GitHubMark = () => (
@@ -33,6 +33,14 @@ export function About() {
         {POINTS.map(([icon, color, title, body]) => (
           <Row key={title} icon={icon} color={color} iconSize="md" title={title} subtitle={body} className="sb-wrap" />
         ))}
+      </List>
+
+      <List>
+        <a className="row-item tappable" href="https://chocolatewafer.github.io/Khata/privacy.html" target="_blank" rel="noreferrer">
+          <IconTile name="file-text" color={PALETTE.blue} size="sm" />
+          <span className="row-main"><span className="row-title">Privacy policy</span></span>
+          <ExternalLink size={18} className="tertiary" aria-hidden="true" />
+        </a>
       </List>
 
       <a className="tinted-card sb-maker" href="https://github.com/chocolatewafer" target="_blank" rel="noreferrer">
