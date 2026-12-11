@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.1.0 — December 2026
+
+- **Import accounts and history:** download one CSV template, have an AI fill it from your statements, and upload it. It brings in accounts with balances, spending, income and transfers, plus investors, shares and payouts for a company.
+- Copy ready-made instructions for the AI. They include your account and category names, never amounts.
+- Before anything is saved you see every account's final balance and any row that couldn't be trusted, with the reason. Entries already in Khata are skipped, and the whole import can be undone right after.
+- Paste the AI's answer as text if it doesn't give you a file.
+
 ## 4.0.0 — December 2026
 
 **Company mode**

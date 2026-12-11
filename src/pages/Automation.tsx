@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useRows, useTable } from '../lib/live';
 import { BellRing, Check, ClipboardPaste, Download, FileSpreadsheet, Inbox, MessageSquareText, Search, Share2, ShieldCheck, Smartphone, TriangleAlert, Wand2, X } from 'lucide-react';
 import { db, type Account, type Rule } from '../db';
 import { ingest, resolve, type Resolved } from '../lib/automation';
-import { currencySymbol, getSettings, prettyDate, randomToken, setSettings, todayISO, useSettings, type CaptureApp } from '../lib/format';
+import { currencySymbol, getSettings, prettyDate, randomToken, setSettings, useSettings, type CaptureApp } from '../lib/format';
 import { capturedToParsed, looksLikeMoneyApp, providerForApp } from '../lib/capture';
 import { Capture, isAndroidApp, type CaptureStatus, type PhoneApp } from '../lib/native';
 import type { Parsed } from '../lib/parse';
 import { PALETTE } from '../lib/icons';
-import { parseCsv, parseSmsBlob, parseStatement, toCsv } from '../lib/parse';
+import { parseCsv, parseSmsBlob, parseStatement } from '../lib/parse';
 import { monogram, PROVIDERS, type Provider } from '../lib/providers';
 import { absoluteUrl } from '../lib/base';
 import { confirm, EntityManager, Field, IconTile, List, Row, Screen, Segmented, Sheet, useApp } from '../components/ui';
-import { saveFile } from '../lib/files';
 import '../styles/screens-b.css';
 
 const TABS = [['linked', 'Linked'], ['paste', 'Paste'], ['auto', 'Auto'], ['csv', 'Statement'], ['rules', 'Rules']] as const;
@@ -640,13 +639,7 @@ function Statement() {
             else toast(skipped ? `No transactions found. ${skipped} row${skipped === 1 ? '' : 's'} couldn't be read.` : 'No transactions found. Does the file have a header row with a Date column?');
           }} />
       </label>
-      <button type="button" className="btn plain"
-        onClick={() => void saveFile('khata-template.csv', toCsv([
-          ['date', 'type', 'name', 'amount', 'account', 'category', 'note'],
-          [todayISO(), 'expense', 'Coffee', 120, 'Cash', 'Coffee & Tea', ''],
-        ]))}>
-        Download a blank template
-      </button>
+      <Link to="/import" className="btn plain">Have many accounts? Use the template</Link>
     </section>
   );
 }
@@ -683,7 +676,7 @@ export function Connect() {
   const { state } = useLocation();
   const pasted = typeof (state as { paste?: unknown } | null)?.paste === 'string' ? (state as { paste: string }).paste : undefined;
   const [review, setReview] = useState<string>();
-  const [tab, setTab] = useState<Tab | null>(pasted ? 'paste' : null);
+  const [tab, setTab] = useState<Tab | null>(pasted ? 'paste' : (state as { tab?: Tab } | null)?.tab ?? null);
   // in the Android app, capture is set up from the Auto tab, so start there
   const current = tab ?? (isAndroidApp() ? 'auto' : accounts?.some((a) => a.provider || a.last4) ? 'paste' : 'linked');
   return (

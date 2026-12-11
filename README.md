@@ -29,7 +29,7 @@ Log a purchase in two taps, let your bank's SMS alerts fill in the rest, and kee
 | | |
 |---|---|
 | **Fast entry** | On-screen keypad that does sums (`120+45`), pre-selected category, one-tap quick picks, Today/Yesterday, notes, labels, receipt photos, Undo everywhere |
-| **Automation** | Android app: built-in SMS and bank-app notification capture, 90-day inbox import. Everywhere: bank/wallet SMS parsing (India + Nepal), auto-forwarding via MacroDroid / Tasker / iOS Shortcuts, share-to-app, CSV statement import, merchant rules, one-tap quick-add links |
+| **Automation** | Android app: built-in SMS and bank-app notification capture, 90-day inbox import. Everywhere: bank/wallet SMS parsing (India + Nepal), auto-forwarding via MacroDroid / Tasker / iOS Shortcuts, share-to-app, CSV statement import, one AI-fillable template for all accounts and history, merchant rules, one-tap quick-add links |
 | **Planning** | Budgets (daily/weekly/monthly/yearly, with rollover), savings goals, recurring bills and income that post themselves |
 | **Company** | Debit, Credit, Transfer and Investor buttons on its home, ownership by share, profit share per investor, month statement (debit, credit, balance) with CSV export |
 | **Money in motion** | Transfers, loans lent/borrowed, bill splitter, assets and net worth |

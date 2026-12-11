@@ -133,6 +133,7 @@ export function Accounts() {
       </section>
       <List footer="eSewa, Khalti, Nabil, HDFC, SBI, Paytm and more. Their SMS alerts then file themselves.">
         <Row icon="zap" color={PALETTE.orange} title="Link a bank or wallet" to="/connect" />
+        <Row icon="package" color={PALETTE.green} title="Import accounts and history" to="/import" />
       </List>
       <EntityManager<Account>
         noun="account"
@@ -752,6 +753,7 @@ export function SettingsPage() {
 
       <List header="Data" footer="Everything lives only on this device. Download a backup now and then.">
         <Row icon="file-text" color={PALETTE.blue} title="Download backup" subtitle={s.lastBackup ? `Last backup ${prettyDate(s.lastBackup)}` : 'No backup yet'} onClick={backup} />
+        <Row icon="package" color={PALETTE.green} title="Import accounts and history" subtitle="One template, filled in by an AI" to="/import" />
         <Row icon="repeat" color={PALETTE.teal} title={busy ? 'Restoring…' : 'Restore from backup'} onClick={() => !busy && file.current?.click()} />
         <Row title="Delete all transactions" destructive accessory="none" onClick={wipe} />
       </List>
