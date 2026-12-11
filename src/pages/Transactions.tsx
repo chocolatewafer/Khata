@@ -1,31 +1,43 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useRows } from '../lib/live';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Download, Search, X } from 'lucide-react';
 import { db, type Account, type Category, type Tag, type Tx } from '../db';
-import { todayISO } from '../lib/format';
+import { getSettings, todayISO } from '../lib/format';
 import { ACCOUNT_ICONS, PALETTE } from '../lib/icons';
 import { toCsv } from '../lib/parse';
+import { saveFile } from '../lib/files';
+import { showToast } from '../components/Toast';
 import { byNewest, TxList } from '../components/TxList';
 import { actionSheet, Empty, haptic, IconTile, List, Money, Row, Screen, Sheet } from '../components/ui';
 import '../styles/screens-a.css';
 
-export function download(name: string, text: string, mime = 'text/csv') {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: mime }));
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // some browsers start the download asynchronously; revoking at once can cancel it
-  window.setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+/** Draws the newest entries at once and the rest as they are scrolled to, always in whole days so day totals stay right. */
+function LongList({ txs, accounts, categories }: { txs: Tx[]; accounts: Account[]; categories: Category[] }) {
+  const [count, setCount] = useState(30);
+  const end = useRef<HTMLDivElement>(null);
+  let cut = Math.min(count, txs.length);
+  while (cut < txs.length && txs[cut].date === txs[cut - 1].date) cut++;
+  const more = cut < txs.length;
+  useEffect(() => {
+    if (!more || !end.current) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setCount(cut + 60), { rootMargin: '1200px' });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [more, cut]);
+  return (
+    <>
+      <TxList txs={txs.slice(0, cut)} accounts={accounts} categories={categories} />
+      {more && <div ref={end} style={{ height: 1 }} aria-hidden="true" />}
+    </>
+  );
 }
 
-export function exportCsv(txs: Tx[], accounts: Account[], categories: Category[], tags: Tag[], name = 'transactions.csv') {
+export async function exportCsv(txs: Tx[], accounts: Account[], categories: Category[], tags: Tag[], name = 'transactions.csv') {
   const acc = new Map(accounts.map((a) => [a.id, a.name]));
   const cat = new Map(categories.map((c) => [c.id, c.name]));
   const tag = new Map(tags.map((t) => [t.id, t.name]));
-  download(
+  const { message } = await saveFile(
     name,
     toCsv([
       ['date', 'type', 'name', 'amount', 'account', 'to_account', 'category', 'labels', 'note'],
@@ -35,6 +47,7 @@ export function exportCsv(txs: Tx[], accounts: Account[], categories: Category[]
       ]),
     ]),
   );
+  if (message) showToast(message);
 }
 
 export const accountIcon = (a: Account) => ACCOUNT_ICONS[a.kind] ?? 'wallet';
@@ -130,10 +143,10 @@ function FilterChip({ label, value, onOpen, onClear }: { label: string; value?: 
 }
 
 export function Transactions() {
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
-  const tags = useLiveQuery(() => db.tags.toArray()) ?? [];
-  const txs = useLiveQuery(() => db.txs.toArray()) ?? [];
+  const accounts = useRows('accounts');
+  const categories = useRows('categories');
+  const tags = useRows('tags');
+  const txs = useRows('txs');
   // filters live in the URL so the sidebar search (/search?q=) and back navigation keep them
   const [params, setParams] = useSearchParams();
   const f = { q: params.get('q') ?? '', type: params.get('type') ?? '', account: params.get('account') ?? '', category: params.get('category') ?? '', month: params.get('month') ?? '', tag: params.get('tag') ?? '' };
@@ -146,13 +159,14 @@ export function Transactions() {
   const input = useRef<HTMLInputElement>(null);
 
   const needle = f.q.trim().toLowerCase();
+  const figureNeedle = /^[\d,.]+$/.test(needle) ? needle.replace(/,/g, '') : '';
   const shown = txs
     .filter(
       (t) =>
-        (!needle || t.name.toLowerCase().includes(needle) || t.note?.toLowerCase().includes(needle) || String(t.amount).includes(needle)) &&
+        (!needle || t.name.toLowerCase().includes(needle) || t.note?.toLowerCase().includes(needle) || (figureNeedle && String(t.amount).includes(figureNeedle))) &&
         (!f.type || t.type === f.type) &&
         (!f.account || t.accountId === +f.account || t.toAccountId === +f.account) &&
-        (!f.category || (f.category === 'none' ? !t.categoryId && t.type !== 'transfer' : t.categoryId === +f.category)) &&
+        (!f.category || (f.category === 'none' ? !t.categoryId && (t.type === 'expense' || t.type === 'income') : t.categoryId === +f.category)) &&
         (!f.tag || t.tagIds.includes(+f.tag)) &&
         (!f.month || t.date.startsWith(f.month)),
     )
@@ -166,7 +180,7 @@ export function Transactions() {
   const acc = accounts.find((a) => String(a.id) === f.account);
   const cat = categories.find((c) => String(c.id) === f.category);
   const tag = tags.find((t) => String(t.id) === f.tag);
-  const TYPES: Record<string, string> = { expense: 'Expenses', income: 'Income', transfer: 'Transfers' };
+  const TYPES: Record<string, string> = { expense: 'Expenses', income: 'Income', transfer: 'Transfers', invest: 'Investments', payout: 'Investor payouts' };
 
   const pickType = async () => {
     const v = await actionSheet({
@@ -176,6 +190,7 @@ export function Transactions() {
         { label: 'Expenses', value: 'expense' },
         { label: 'Income', value: 'income' },
         { label: 'Transfers', value: 'transfer' },
+        ...(getSettings().book === 'company' ? [{ label: 'Investments', value: 'invest' }, { label: 'Investor payouts', value: 'payout' }] : []),
       ],
     });
     if (v !== null) (haptic(), set({ type: v }));
@@ -221,7 +236,7 @@ export function Transactions() {
   return (
     <div className="stack sa-activity">
       <Screen title="Activity"
-        actions={<button className="nav-btn" aria-label="Export CSV" title="Export CSV" disabled={!shown.length} onClick={() => exportCsv(shown, accounts, categories, tags)}><Download size={22} /></button>} />
+        actions={<button className="nav-btn" aria-label="Export CSV" title="Export CSV" disabled={!shown.length} onClick={() => void exportCsv(shown, accounts, categories, tags)}><Download size={22} /></button>} />
 
       <div className="sa-search" role="search">
         <Search className="sa-search-ic" size={18} strokeWidth={2.4} aria-hidden="true" />
@@ -257,8 +272,7 @@ export function Transactions() {
             <span>{shown.length} transaction{shown.length === 1 ? '' : 's'}</span>
             {filtered && <button type="button" onClick={() => setParams({}, { replace: true })}>Clear filters</button>}
           </div>
-          <TxList txs={shown.slice(0, 500)} accounts={accounts} categories={categories} />
-          {shown.length > 500 && <p className="t-footnote secondary sa-cap">Showing the newest 500. Narrow the filters to see older ones.</p>}
+          <LongList key={params.toString()} txs={shown} accounts={accounts} categories={categories} />
         </div>
       ) : filtered ? (
         <Empty icon="receipt" title="No results" message={f.q ? `Nothing matches “${f.q.trim()}” with these filters.` : 'Nothing matches these filters.'}

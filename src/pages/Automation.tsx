@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useRows, useTable } from '../lib/live';
 import { BellRing, Check, ClipboardPaste, Download, FileSpreadsheet, Inbox, MessageSquareText, Search, Share2, ShieldCheck, Smartphone, TriangleAlert, Wand2, X } from 'lucide-react';
 import { db, type Account, type Rule } from '../db';
 import { ingest, resolve, type Resolved } from '../lib/automation';
@@ -13,7 +13,7 @@ import { parseCsv, parseSmsBlob, parseStatement, toCsv } from '../lib/parse';
 import { monogram, PROVIDERS, type Provider } from '../lib/providers';
 import { absoluteUrl } from '../lib/base';
 import { confirm, EntityManager, Field, IconTile, List, Row, Screen, Segmented, Sheet, useApp } from '../components/ui';
-import { download } from './download';
+import { saveFile } from '../lib/files';
 import '../styles/screens-b.css';
 
 const TABS = [['linked', 'Linked'], ['paste', 'Paste'], ['auto', 'Auto'], ['csv', 'Statement'], ['rules', 'Rules']] as const;
@@ -53,8 +53,8 @@ type Draft = Resolved & { amountText: string; skip?: boolean };
 
 function Preview({ rows, source, skipped = 0, onDone }: { rows: Resolved[]; source: 'sms' | 'csv'; skipped?: number; onDone: () => void }) {
   const { toast } = useApp();
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
+  const accounts = useRows('accounts');
+  const categories = useRows('categories');
   const [list, setList] = useState<Draft[]>(() => rows.map((r) => ({ ...r, amountText: r.foreign ? '' : String(r.amount) })));
   const [busy, setBusy] = useState(false);
   const patch = (i: number, p: Partial<Draft>) => setList((l) => l.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -170,8 +170,8 @@ function Preview({ rows, source, skipped = 0, onDone }: { rows: Resolved[]; sour
 function Linked() {
   const { toast } = useApp();
   const s = useSettings();
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const auto = useLiveQuery(() => db.txs.filter((t) => t.source === 'sms' || t.source === 'csv').toArray()) ?? [];
+  const accounts = useRows('accounts');
+  const auto = useRows('txs').filter((t) => t.source === 'sms' || t.source === 'csv');
   const [country, setCountry] = useState<'NP' | 'IN'>(s.country === 'IN' ? 'IN' : 'NP');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState<Provider | null>(null);
@@ -267,7 +267,14 @@ function Paste({ initial }: { initial?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (rows) return <Preview rows={rows} source="sms" onDone={() => (setRows(null), setText(''))} />;
+  // only once these have been added or thrown away do they leave the "needs an amount" list
+  const finish = () => {
+    const waiting = getSettings().captureReview;
+    if (initial && waiting?.length) setSettings({ captureReview: waiting.filter((t) => !initial.includes(t)) });
+    setRows(null);
+    setText('');
+  };
+  if (rows) return <Preview rows={rows} source="sms" onDone={finish} />;
   return (
     <section className="card form">
       <ol className="steps">
@@ -298,7 +305,7 @@ function CopyUrl({ u }: { u: string }) {
 }
 
 /** Where the Android app is published (built by .github/workflows/android.yml). */
-const ANDROID_APP_URL = 'https://github.com/chocolatewafer/Khata/releases/latest';
+const ANDROID_APP_URL = 'https://github.com/chocolatewafer/Khata/releases/latest/download/khata.apk';
 
 function Auto({ onReview }: { onReview: (text: string) => void }) {
   if (isAndroidApp()) return <InAppCapture onReview={onReview} />;
@@ -487,7 +494,7 @@ function InAppCapture({ onReview }: { onReview: (text: string) => void }) {
           <Row icon={<IconTile color={PALETTE.orange}><TriangleAlert size={18} /></IconTile>}
             title={`${review.length} alert${review.length === 1 ? '' : 's'} need${review.length === 1 ? 's' : ''} an amount`}
             subtitle="Foreign-currency charges. Enter the amount in your currency."
-            onClick={() => { setSettings({ captureReview: [] }); onReview(review.join('\n\n')); }} />
+            onClick={() => onReview(review.join('\n\n'))} />
         </List>
       )}
 
@@ -543,8 +550,8 @@ function InAppCapture({ onReview }: { onReview: (text: string) => void }) {
 function QuickLinks() {
   const { toast } = useApp();
   const { linkKey } = useSettings();
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
+  const accounts = useRows('accounts');
+  const categories = useRows('categories');
   const [f, setF] = useState({ amount: '120', type: 'expense', name: 'Coffee', account: '', category: '' });
   const q = new URLSearchParams([['k', linkKey], ...Object.entries(f).filter(([k, v]) => v && !(k === 'type' && v === 'expense'))]);
   const url = `${absoluteUrl('/silent_add')}?${q.toString().replace(/\+/g, '%20')}`;
@@ -602,7 +609,7 @@ function QuickLinks() {
 
 function Statement() {
   const { toast } = useApp();
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
+  const accounts = useRows('accounts');
   const [account, setAccount] = useState('');
   const [rows, setRows] = useState<{ list: Resolved[]; skipped: number } | null>(null);
   if (rows) return <Preview rows={rows.list} skipped={rows.skipped} source="csv" onDone={() => setRows(null)} />;
@@ -634,7 +641,7 @@ function Statement() {
           }} />
       </label>
       <button type="button" className="btn plain"
-        onClick={() => download('khata-template.csv', toCsv([
+        onClick={() => void saveFile('khata-template.csv', toCsv([
           ['date', 'type', 'name', 'amount', 'account', 'category', 'note'],
           [todayISO(), 'expense', 'Coffee', 120, 'Cash', 'Coffee & Tea', ''],
         ]))}>
@@ -645,7 +652,7 @@ function Statement() {
 }
 
 function Rules() {
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
+  const categories = useRows('categories');
   return (
     <div className="stack">
       <p className="t-footnote secondary sb-note">
@@ -672,7 +679,7 @@ function Rules() {
 }
 
 export function Connect() {
-  const accounts = useLiveQuery(() => db.accounts.toArray());
+  const accounts = useTable('accounts');
   const { state } = useLocation();
   const pasted = typeof (state as { paste?: unknown } | null)?.paste === 'string' ? (state as { paste: string }).paste : undefined;
   const [review, setReview] = useState<string>();

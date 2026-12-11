@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useRows } from '../lib/live';
 import { CalendarRange, Check, Download, Printer, X } from 'lucide-react';
 import { db, type Tx } from '../db';
 import { totals } from '../lib/automation';
@@ -11,6 +11,7 @@ import { byNewest, TxList } from '../components/TxList';
 import { haptic, IconTile, List, Money, Row, Screen, Segmented, Sheet, useFab } from '../components/ui';
 import { Change } from './Home';
 import { accountIcon, exportCsv, monthLabel, MonthGrid } from './Transactions';
+import { isNative } from '../lib/native';
 import '../styles/screens-a.css';
 
 // months for long ranges, weeks for short ones
@@ -45,10 +46,10 @@ const periodTitle = (p: Period) => (isYear(p) ? (p === thisYear() ? 'This year' 
 const STRIP_MONTHS = 24;
 
 export function Reports() {
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
-  const tags = useLiveQuery(() => db.tags.toArray()) ?? [];
-  const all = useLiveQuery(() => db.txs.toArray()) ?? [];
+  const accounts = useRows('accounts');
+  const categories = useRows('categories');
+  const tags = useRows('tags');
+  const all = useRows('txs');
   const [period, setPeriod] = useState<Period>(thisMonth);
   const [account, setAccount] = useState('');
   const [kind, setKind] = useState<'expense' | 'income'>('expense');
@@ -59,7 +60,7 @@ export function Reports() {
 
   const { start, end } = rangeOf(period);
   const before = rangeOf(period, 1);
-  const keep = (t: Tx) => t.type !== 'transfer' && (!account || t.accountId === +account) && !(t.categoryId && excluded.includes(t.categoryId));
+  const keep = (t: Tx) => (t.type === 'income' || t.type === 'expense') && (!account || t.accountId === +account) && !(t.categoryId && excluded.includes(t.categoryId));
   const txs = all.filter((t) => t.date >= start && t.date <= end && keep(t)).sort(byNewest);
   const sum = totals(txs, start, end);
   const prev = totals(all.filter(keep), before.start, before.end);
@@ -121,8 +122,8 @@ export function Reports() {
       <Screen title="Reports"
         actions={
           <>
-            <button className="nav-btn" aria-label="Export CSV" title="Export CSV" disabled={!txs.length} onClick={() => exportCsv(txs, accounts, categories, tags, csvName)}><Download size={22} /></button>
-            <button className="nav-btn" aria-label="Print or save as PDF" title="Print or save as PDF" onClick={() => window.print()}><Printer size={22} /></button>
+            <button className="nav-btn" aria-label="Export CSV" title="Export CSV" disabled={!txs.length} onClick={() => void exportCsv(txs, accounts, categories, tags, csvName)}><Download size={22} /></button>
+            {!isNative() && <button className="nav-btn" aria-label="Print or save as PDF" title="Print or save as PDF" onClick={() => window.print()}><Printer size={22} /></button>}
           </>
         } />
 

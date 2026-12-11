@@ -17,7 +17,7 @@ export const prefersReducedMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Animates a number from its previous value to `target`. */
-export function useCountUp(target: number, ms = 700) {
+export function useCountUp(target: number, ms = 450) {
   const [v, setV] = useState(target);
   const from = useRef(target);
   useEffect(() => {
@@ -32,7 +32,7 @@ export function useCountUp(target: number, ms = 700) {
     const step = (t: number) => {
       const k = Math.min(1, (t - start) / ms);
       const e = 1 - (1 - k) ** 3;
-      setV(a + (target - a) * e);
+      setV(k < 1 ? a + (target - a) * e : target);
       if (k < 1) raf = requestAnimationFrame(step);
       else from.current = target;
     };
@@ -42,5 +42,6 @@ export function useCountUp(target: number, ms = 700) {
       from.current = target;
     };
   }, [target, ms]);
-  return Math.round(v);
+  // whole numbers while it runs, the exact figure (paise included) once it lands
+  return v === target ? v : Math.round(v);
 }

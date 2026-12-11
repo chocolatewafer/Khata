@@ -7,7 +7,7 @@ import { isTopLayer, popLayer, pushLayer, trapTab } from './overlay';
 
 export type SheetAction = { label: string; onClick: () => void; disabled?: boolean };
 
-const OUT_MS = 280;
+const OUT_MS = 190;
 
 /**
  * iOS-style sheet. Slides up on phones (drag the grabber or header down to dismiss); a centred card from

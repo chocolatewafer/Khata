@@ -12,8 +12,9 @@ const at = (path: string) => new URL(path.replace(/^\//, ''), (self as unknown a
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE = `khata-${__VERSION__}`;
 
+// `reload` skips the HTTP cache: just after a deploy it can still hold the old page, which would then look for files that are gone
 sw.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(__PRECACHE__)).then(() => sw.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(__PRECACHE__.map((u) => new Request(u, { cache: 'reload' })))).then(() => sw.skipWaiting()));
 });
 
 sw.addEventListener('activate', (e) => {

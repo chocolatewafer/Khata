@@ -15,7 +15,9 @@ vi.mock('./native', () => ({
     }),
   },
 }));
+vi.mock('../db', () => ({ dbFor: () => ({}) }));
 vi.mock('./automation', () => ({
+  bookFor: vi.fn(async (list: object[]) => list.map(() => 'personal')),
   resolve: vi.fn(async (list: object[]) => list.map((p) => ({ ...p, accountId: accounts ? 1 : undefined, duplicate: false }))),
   ingest: vi.fn(async (list: { accountId?: number }[]) => {
     const inserted = list.filter((r) => r.accountId);

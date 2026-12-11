@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Table } from 'dexie';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useTable, type TableName } from '../lib/live';
 import { haptic } from '../lib/haptics';
 import { ICON_KEYS, iconKey } from '../lib/icons';
 import { useApp, useFab } from './context';
@@ -87,7 +87,7 @@ export function EntityManager<T extends { id: number }>({
   header?: ReactNode;
 }) {
   const { toast } = useApp();
-  const all = useLiveQuery(() => table.toArray(), [table]);
+  const all = useTable(table.name as TableName) as unknown as T[] | undefined;
   const items = filter ? all?.filter(filter) : all;
   const [draft, setDraft] = useState<Record<string, any> | null>(null);
   const [initial, setInitial] = useState('');

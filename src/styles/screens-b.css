@@ -61,7 +61,7 @@
 /* Banks & SMS */
 .sb-tabs { overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); }
 .sb-tabs::-webkit-scrollbar { display: none; }
-.sb-tabs .seg { min-width: 430px; }
+.sb-tabs .seg { min-width: 570px; }
 .sb-h { display: flex; align-items: center; gap: 8px; margin: 0; }
 .sb-h svg { color: var(--accent); flex: none; }
 .sb-url { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--bg-elev-2); }
@@ -169,3 +169,5 @@
 @media (max-width: 379px) { .sb-prev-fields { grid-template-columns: minmax(0, 1fr); } }
 .sb-amt input { padding-left: 56px; }
 @media (max-width: 379px) { .seg.sb-dockseg button { padding: 0 6px; font-size: 14px; } }
+
+.sb-name { width: 180px; min-height: 36px; padding: 6px 10px; text-align: right; border-radius: 10px; }

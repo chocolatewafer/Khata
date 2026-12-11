@@ -1,4 +1,5 @@
-import { ingest, resolve } from './automation';
+import { bookFor, ingest, resolve, type Resolved } from './automation';
+import { dbFor } from '../db';
 import { getSettings, setSettings } from './format';
 import { capturedToParsed, isEcho, pruneEchoes, type Echo } from './capture';
 import { Capture, isNative, type CapturedItem } from './native';
@@ -78,7 +79,7 @@ async function run(): Promise<DrainResult> {
       done.push(item.id);
       continue;
     }
-    const echo: Echo = { channel: item.channel, amount: p.amount, type: p.type, time: item.time };
+    const echo: Echo = { channel: item.channel, source: item.source, amount: p.amount, type: p.type, time: item.time };
     if (isEcho(filed, echo)) {
       done.push(item.id);
       continue;
@@ -91,8 +92,16 @@ async function run(): Promise<DrainResult> {
     keep.push({ item, p, echo });
   }
 
-  const rows = await resolve(keep.map((k) => k.p));
-  const { inserted } = await ingest(rows, 'sms');
+  const books = await bookFor(keep.map((k) => k.p));
+  const rows: Resolved[] = [];
+  const inserted: Resolved[] = [];
+  for (const book of ['personal', 'company'] as const) {
+    const mine = keep.flatMap((k, i) => (books[i] === book ? [i] : []));
+    if (!mine.length) continue;
+    const found = await resolve(mine.map((i) => keep[i].p), undefined, dbFor(book));
+    mine.forEach((i, j) => (rows[i] = found[j]));
+    inserted.push(...(await ingest(found, 'sms', true, dbFor(book))).inserted);
+  }
   rows.forEach((r, i) => {
     if (!r.accountId) return;
     done.push(keep[i].item.id);

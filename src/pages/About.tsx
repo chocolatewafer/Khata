@@ -11,7 +11,7 @@ const GitHubMark = () => (
 );
 
 const POINTS = [
-  ['shield', PALETTE.green, 'Private by design', 'No account, no server, no tracking. Your ledger lives in this browser and nowhere else.'],
+  ['shield', PALETTE.green, 'Private by design', 'No account, no server, no tracking. Your ledger lives on this device and nowhere else.'],
   ['wifi', PALETTE.blue, 'Works offline', 'Install it once and it opens without a connection, like any app.'],
   ['zap', PALETTE.orange, 'Reads your alerts', 'Paste or forward bank and wallet SMS from India and Nepal. Khata fills in the rest.'],
 ] as const;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useRows, useTable } from '../lib/live';
 import { ArrowRight, Check, Calendar, Camera, ChevronDown, MapPin, NotebookPen, Plus, Tag as TagIcon, User, X, Zap } from 'lucide-react';
 import { db, type Template, type Tx, type TxType } from '../db';
 import { categorize } from '../lib/automation';
@@ -13,7 +13,7 @@ import '../styles/quickadd.css';
 const shiftDay = (n: number) => toISO(new Date(Date.now() + n * 864e5));
 
 /** True when `el` sits in the top-most sheet or dialog (so nested sheets don't both react to keys). */
-function inTopLayer(el: HTMLElement | null) {
+export function inTopLayer(el: HTMLElement | null) {
   if (!el) return false;
   const roots = document.querySelectorAll('.sheet-root, .dialog-root');
   return !!roots.length && roots[roots.length - 1].contains(el);
@@ -52,7 +52,7 @@ async function shrink(file: File): Promise<Blob> {
 }
 
 /** Big rounded amount with the live expression under it ("120 + 45 = 165"). Not focusable: no OS keyboard. */
-function AmountDisplay({ value, type, hint }: { value: string; type: TxType; hint?: string }) {
+export function AmountDisplay({ value, type, hint }: { value: string; type: TxType; hint?: string }) {
   const total = evalPartial(value);
   const expr = hasOperator(value);
   const big = !value ? '0' : expr ? prettyNumber(total) : prettyExpr(value);
@@ -82,6 +82,13 @@ function PickChip({ t, icon, color, onPick, onMenu }: { t: Template; icon?: stri
   );
 }
 
+const TYPES = [['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer']] as const;
+const COMPANY_TYPES = [['expense', 'Debit'], ['income', 'Credit'], ['transfer', 'Transfer']] as const;
+
+/** Investor money has its own sheet (InvestForm); this one handles everything else. */
+type FormType = Exclude<TxType, 'invest' | 'payout'>;
+const formType = (t: TxType): FormType => (t === 'income' || t === 'transfer' ? t : 'expense');
+
 /** Small keypad sheet for changing a quick pick's amount. */
 function PickAmountSheet({ pick, onClose }: { pick: Template; onClose: () => void }) {
   const { toast } = useApp();
@@ -108,15 +115,16 @@ export function TxForm({ initial, onClose }: { initial: Partial<Tx>; onClose: ()
   const { toast } = useApp();
   const s = useSettings();
   const coarse = useMediaQuery('(pointer: coarse)');
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
-  const tags = useLiveQuery(() => db.tags.toArray()) ?? [];
-  const templates = useLiveQuery(() => db.templates.toArray()) ?? [];
-  const historyQ = useLiveQuery(() => db.txs.orderBy('date').reverse().limit(500).toArray());
+  const accounts = useRows('accounts');
+  const categories = useRows('categories');
+  const tags = useRows('tags');
+  const templates = useRows('templates');
+  const allTxs = useTable('txs');
+  const historyQ = useMemo(() => allTxs && [...allTxs].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id)).slice(0, 500), [allTxs]);
   const history = useMemo(() => historyQ ?? [], [historyQ]);
 
   const editing = initial.id != null;
-  const [type, setType] = useState<TxType>(initial.type ?? 'expense');
+  const [type, setType] = useState<FormType>(formType(initial.type ?? 'expense'));
   const [amount, setAmount] = useState(initial.amount ? String(initial.amount) : '');
   const [baseAmount, setBaseAmount] = useState(amount);
   // undefined = pick automatically, null = deliberately none (an edited row without a category)
@@ -296,7 +304,7 @@ export function TxForm({ initial, onClose }: { initial: Partial<Tx>; onClose: ()
   }
 
   function fillFrom(t: Template) {
-    setType(t.type);
+    setType(formType(t.type));
     setAmount(String(t.amount));
     setCat(t.categoryId);
     setAccountId(t.accountId);
@@ -430,7 +438,7 @@ export function TxForm({ initial, onClose }: { initial: Partial<Tx>; onClose: ()
             </div>
           )}
 
-          <Segmented value={type} aria-label="Type" options={[['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer']] as const}
+          <Segmented value={type} aria-label="Type" options={s.book === 'company' ? COMPANY_TYPES : TYPES}
             onChange={(v) => (setType(v), setCat(undefined))} />
 
           <AmountDisplay value={amount} type={type} hint={coarse ? undefined : 'Type an amount or a sum like 120+45'} />
@@ -478,7 +486,7 @@ export function TxForm({ initial, onClose }: { initial: Partial<Tx>; onClose: ()
             <div className="txf-name">
               <input ref={nameInput} list="txf-names" value={name} enterKeyHint="done" autoComplete="off"
                 aria-label={type === 'transfer' ? 'Note' : 'What was it for'}
-                placeholder={type === 'expense' ? 'What was it for? Coffee, rent…' : type === 'income' ? 'From? Salary, refund…' : 'Note'}
+                placeholder={type === 'expense' ? (s.book === 'company' ? 'Paid to, or what for' : 'What was it for? Coffee, rent…') : type === 'income' ? (s.book === 'company' ? 'Received from' : 'From? Salary, refund…') : 'Note'}
                 onChange={(e) => setName(e.target.value)} onFocus={onNameFocus} onBlur={onNameBlur}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter') return;

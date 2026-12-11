@@ -1,15 +1,14 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  ArrowDownLeft, ArrowDownRight, ArrowUpRight, ChevronRight, Download, Eye, EyeOff, Flame, HandCoins, Landmark, PiggyBank,
-  Plus, Repeat, Settings, Split, Tags, Target, X, Zap, type LucideIcon,
-} from 'lucide-react';
+import { useRows } from '../lib/live';
+import { ArrowDownLeft, ArrowDownRight, ArrowUpRight, Download, Eye, EyeOff, Flame, Plus, Settings, X } from 'lucide-react';
 import { db, type Account, type Category, type Template, type Tx } from '../db';
 import { balances, budgetStatus, totals } from '../lib/automation';
-import { money, moneyShort, periodRange, setSettings, toISO, todayISO, useSettings } from '../lib/format';
+import { longDate, money, moneyShort, periodRange, setSettings, toISO, todayISO, useSettings } from '../lib/format';
 import { PALETTE } from '../lib/icons';
 import { promptInstall, useInstall } from '../lib/pwa';
+import { BookSwitch } from '../components/BookSwitch';
+import { Launch } from '../components/Launch';
 import { TrendBars, type TrendPoint } from '../components/charts';
 import { byNewest, TxList } from '../components/TxList';
 import { actionSheet, haptic, IconTile, Money, Progress, Screen, useApp, useCountUp, useMediaQuery } from '../components/ui';
@@ -27,6 +26,7 @@ export function monthlyTrend(txs: Tx[], months = 6): TrendPoint[] {
 export function Change({ now, before, goodWhenUp, onHero }: { now: number; before: number; goodWhenUp: boolean; onHero?: boolean }) {
   if (!before) return null;
   const pct = ((now - before) / before) * 100;
+  if (Math.abs(pct) < 0.05) return null;
   const up = pct >= 0;
   const good = up === goodWhenUp;
   const Arrow = up ? ArrowUpRight : ArrowDownRight;
@@ -62,46 +62,26 @@ async function recordPick(t: Template, accounts: Account[], toast: ReturnType<ty
   toast(`${money(t.amount)} · ${t.name}`, { label: 'Undo', run: () => void db.txs.delete(id) });
 }
 
-function Tile({ to, icon: Icon, color, name, value, unit, foot }: {
-  to: string; icon: LucideIcon; color: string; name: string; value: ReactNode; unit?: string; foot: ReactNode;
-}) {
-  return (
-    <Link to={to} className="sa-tile" style={{ '--c': color } as CSSProperties}>
-      <span className="sa-tile-head">
-        <Icon size={17} strokeWidth={2.4} aria-hidden="true" />
-        <span className="ellipsis">{name}</span>
-        <ChevronRight className="sa-tile-chev" size={16} aria-hidden="true" />
-      </span>
-      <span className="sa-tile-value">
-        <b className="rounded">{value}</b>
-        {unit && <span className="secondary">{unit}</span>}
-      </span>
-      <span className="sa-tile-foot">{foot}</span>
-    </Link>
-  );
-}
-
-const longDate = (d = new Date()) =>
-  `${d.toLocaleDateString(undefined, { weekday: 'long' })}, ${d.getDate()} ${d.toLocaleDateString(undefined, { month: 'long' })}`;
-
 export function Home() {
   const s = useSettings();
   const { editTx, toast } = useApp();
   const install = useInstall();
   const desktop = useMediaQuery('(min-width: 1024px)');
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
-  const txs = useLiveQuery(() => db.txs.toArray()) ?? [];
-  const budgets = useLiveQuery(() => db.budgets.toArray()) ?? [];
-  const recurring = useLiveQuery(() => db.recurring.toArray()) ?? [];
-  const goals = useLiveQuery(() => db.goals.toArray()) ?? [];
-  const loans = useLiveQuery(() => db.loans.toArray()) ?? [];
-  const assets = useLiveQuery(() => db.assets.toArray()) ?? [];
-  const splits = useLiveQuery(() => db.splits.toArray()) ?? [];
-  const templates = useLiveQuery(() => db.templates.toArray()) ?? [];
-  const tags = useLiveQuery(() => db.tags.count()) ?? 0;
+  const accounts = useRows('accounts');
+  const categories = useRows('categories');
+  const txs = useRows('txs');
+  const budgets = useRows('budgets');
+  const recurring = useRows('recurring');
+  const goals = useRows('goals');
+  const loans = useRows('loans');
+  const assets = useRows('assets');
+  const splits = useRows('splits');
+  const templates = useRows('templates');
+  const tags = useRows('tags').length;
 
-  const total = [...balances(accounts, txs).values()].reduce((t, v) => t + v, 0);
+  const total = useMemo(() => [...balances(accounts, txs).values()].reduce((t, v) => t + v, 0), [accounts, txs]);
+  const latest = useMemo(() => [...txs].sort(byNewest).slice(0, 6), [txs]);
+  const trendData = useMemo(() => monthlyTrend(txs), [txs]);
   const shown = useCountUp(total);
   const month = periodRange('monthly');
   const prev = periodRange('monthly', new Date(), -1);
@@ -122,7 +102,7 @@ export function Home() {
   const openLoans = loans.filter((l) => left(l) > 0);
   const overdue = openLoans.filter((l) => l.dueDate && l.dueDate < today).length;
   const saved = goals.reduce((t, g) => t + g.contributions.reduce((a, c) => a + c.amount, 0), 0);
-  const auto = txs.filter((t) => t.source === 'sms' || t.source === 'csv' || t.source === 'link').length;
+  const worth = assets.reduce((t, a) => t + a.value, 0);
   const linked = accounts.filter((a) => a.provider || a.last4).length;
   const openSplits = splits.filter((x) => x.parts.some((y) => y.name !== x.paidBy && !y.settled)).length;
   const days = streak(txs);
@@ -208,7 +188,7 @@ export function Home() {
     <section className="card sa-today" aria-labelledby="sa-today-h">
       <div className="sa-today-top">
         <div className="sa-today-spent">
-          <h2 id="sa-today-h" className="t-footnote secondary strong-2">Spent today</h2>
+          <h2 id="sa-today-h" className="t-footnote secondary">Spent today</h2>
           <Money value={spentToday} size="xl" />
         </div>
         <div className={`sa-streak ${days >= 2 ? 'on' : ''}`} title="Days in a row with something logged">
@@ -261,50 +241,36 @@ export function Home() {
     </section>
   );
 
-  const tiles = (
-    <section className="sa-section" aria-labelledby="sa-overview-h">
-      <div className="list-header"><span id="sa-overview-h">Overview</span></div>
-      <div className="sa-tiles-wrap">
-        <div className="sa-tiles rise">
-          <Tile to="/budgets" icon={PiggyBank} color={PALETTE.orange} name="Budgets"
-            value={bLimit ? `${Math.round((bSpent / bLimit) * 100)}%` : budgets.length || 'None'} unit={bLimit ? 'used' : undefined}
-            foot={bLimit ? `${budgets.length} budget${budgets.length === 1 ? '' : 's'} this period` : 'Set a spending limit'} />
-          <Tile to="/connect" icon={Zap} color={PALETTE.blue} name="Banks & SMS" value={linked} unit="linked"
-            foot={auto ? `${auto} auto-added` : linked ? 'Paste or forward alerts' : 'Link a bank or wallet'} />
-          <Tile to="/recurring" icon={Repeat} color={PALETTE.indigo} name="Recurring" value={active.length} unit="active"
-            foot={dueSoon ? `${dueSoon} due this month` : 'Nothing due this month'} />
-          <Tile to="/goals" icon={Target} color={PALETTE.green} name="Goals" value={moneyShort(saved)} unit="saved"
-            foot={goals.length ? `${goals.length} goal${goals.length === 1 ? '' : 's'}` : 'Start saving for something'} />
-          <Tile to="/loans" icon={HandCoins} color={PALETTE.pink} name="Loans" value={openLoans.length} unit="open"
-            foot={overdue ? `${overdue} overdue` : 'Nothing overdue'} />
-          <Tile to="/split" icon={Split} color={PALETTE.teal} name="Bill Splitter" value={openSplits} unit="open"
-            foot={`${splits.length} bill${splits.length === 1 ? '' : 's'} in total`} />
-          <Tile to="/assets" icon={Landmark} color={PALETTE.brown} name="Assets" value={moneyShort(assets.reduce((t, a) => t + a.value, 0))}
-            foot={`${assets.length} asset${assets.length === 1 ? '' : 's'}`} />
-          <Tile to="/tags" icon={Tags} color={PALETTE.purple} name="Labels" value={tags} unit={tags === 1 ? 'label' : 'labels'}
-            foot="Labels, people, places" />
-        </div>
-      </div>
-    </section>
+  const launch = (
+    <Launch label="More" items={[
+      { to: '/budgets', icon: 'piggy-bank', color: PALETTE.orange, name: 'Budgets', note: bLimit > 0 && `${Math.round((bSpent / bLimit) * 100)}% used` },
+      { to: '/recurring', icon: 'repeat', color: PALETTE.indigo, name: 'Recurring', note: active.length > 0 && `${active.length} active` },
+      { to: '/goals', icon: 'target', color: PALETTE.green, name: 'Goals', note: saved > 0 && moneyShort(saved) },
+      { to: '/connect', icon: 'zap', color: PALETTE.yellow, name: 'Banks', note: linked > 0 && `${linked} linked` },
+      { to: '/loans', icon: 'hand-coins', color: PALETTE.pink, name: 'Loans', note: openLoans.length > 0 && `${openLoans.length} open` },
+      { to: '/split', icon: 'receipt', color: PALETTE.teal, name: 'Split bills', note: openSplits > 0 && `${openSplits} open` },
+      { to: '/assets', icon: 'landmark', color: PALETTE.brown, name: 'Assets', note: worth > 0 && moneyShort(worth) },
+      { to: '/tags', icon: 'tag', color: PALETTE.purple, name: 'Labels', note: tags > 0 && String(tags) },
+    ]} />
   );
 
   const trend = (
     <section className="sa-section" aria-labelledby="sa-trend-h">
       <div className="list-header"><span id="sa-trend-h">Trend</span><span className="t-footnote">Last 6 months</span></div>
-      <div className="card"><TrendBars data={monthlyTrend(txs)} /></div>
+      <div className="card"><TrendBars data={trendData} /></div>
     </section>
   );
 
   const recent = (
     <section className="sa-section" aria-labelledby="sa-recent-h">
       <div className="list-header"><span id="sa-recent-h">Recent</span>{txs.length > 0 && <Link to="/search">See all</Link>}</div>
-      <TxList txs={[...txs].sort(byNewest).slice(0, 8)} accounts={accounts} categories={categories} />
+      <TxList partial txs={latest} accounts={accounts} categories={categories} />
     </section>
   );
 
   return (
     <div className="stack sa-home">
-      <Screen title="Summary" subtitle={longDate()}
+      <Screen title="Summary" subtitle={longDate()} lead={<span className="hide-desktop"><BookSwitch /></span>}
         actions={<Link to="/settings" className="nav-btn hide-desktop" aria-label="Preferences"><Settings size={22} /></Link>} />
       {statusLine}
 
@@ -322,11 +288,11 @@ export function Home() {
 
       {desktop ? (
         <div className="sa-home-grid">
-          <div className="sa-col">{hero}{todayCard}{tiles}{trend}</div>
+          <div className="sa-col">{hero}{todayCard}{launch}{trend}</div>
           <div className="sa-col">{budgetsGlance}{recent}</div>
         </div>
       ) : (
-        <div className="sa-col">{hero}{todayCard}{budgetsGlance}{tiles}{trend}{recent}</div>
+        <div className="sa-col">{hero}{todayCard}{launch}{budgetsGlance}{recent}{trend}</div>
       )}
 
       <p className="sa-credit t-footnote tertiary">

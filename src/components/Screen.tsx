@@ -7,13 +7,15 @@ import { ChevronLeft, Settings } from 'lucide-react';
  * also get a "‹ Back" button. Once the large title scrolls away, a compact glass bar fades in with the
  * title centred. Children, if any, render below in a vertical stack.
  */
-export function Screen({ title, subtitle, large = true, back, actions, children, className = '' }: {
+export function Screen({ title, subtitle, large = true, back, lead, actions, children, className = '' }: {
   title: string;
   subtitle?: ReactNode;
   /** Show the large title. With false, only the compact bar shows (title always visible). */
   large?: boolean;
   /** true for "Back", a string for a custom label. Goes back in history, or Home when there is none. */
   back?: boolean | string;
+  /** Leading control on a tab page (e.g. the ledger switch). */
+  lead?: ReactNode;
   /** Trailing buttons in the nav bar (use `.nav-btn` for icon buttons). */
   actions?: ReactNode;
   children?: ReactNode;
@@ -38,9 +40,10 @@ export function Screen({ title, subtitle, large = true, back, actions, children,
 
   const head = (
     <>
-      <header className={`navbar no-print ${stuck ? 'stuck' : ''} ${back ? 'has-back' : ''}`}>
+      <header className={`navbar no-print ${stuck ? 'stuck' : ''} ${back ? 'has-back' : ''} ${lead ? 'has-lead' : ''}`}>
         <div className="navbar-in">
           <div className="nav-lead">
+            {lead}
             {back && (
               <button type="button" className="nav-back" onClick={goBack}>
                 <ChevronLeft size={26} strokeWidth={2.4} aria-hidden="true" />

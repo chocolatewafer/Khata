@@ -1,0 +1,33 @@
+# Compiles the iPhone app without an Apple account: proves the project builds and gives an unsigned IPA.
+# An unsigned IPA can't be installed. The signed one needs the Apple Developer team.
+build:
+  name: Khata for iPhone (unsigned)
+  steps:
+    - eas/checkout
+    - run:
+        name: Install packages
+        command: npm ci
+    - run:
+        name: Build the web app and copy it in
+        command: npm run ios:sync
+    - run:
+        name: Compile
+        working_directory: ./ios/App
+        command: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -n 400
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry khata-unsigned.ipa Payload
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build | tail -n 50
+          tar -czf khata-simulator.tar.gz -C build-sim/Build/Products/Release-iphonesimulator App.app
+    - eas/upload_artifact:
+        name: Upload unsigned IPA
+        inputs:
+          type: application-archive
+          path: ios/App/khata-unsigned.ipa
+    - eas/upload_artifact:
+        name: Upload simulator app
+        inputs:
+          type: build-artifact
+          path: ios/App/khata-simulator.tar.gz

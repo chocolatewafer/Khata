@@ -88,22 +88,31 @@ export type IconKey = keyof typeof ICONS;
 export const ICON_KEYS = Object.keys(ICONS) as IconKey[];
 export const FALLBACK_ICON: IconKey = 'circle-ellipsis';
 
-/** Apple system colours used for identity (categories, accounts, assets). Same in both themes. */
+/** Identity colours (categories, accounts, assets), roasted to sit with the espresso palette. Same in both themes. */
 export const PALETTE = {
-  red: '#ff453a',
-  orange: '#ff9f0a',
-  yellow: '#ffcc00',
-  green: '#30d158',
-  mint: '#00c7be',
-  teal: '#30b0c7',
-  cyan: '#32ade6',
-  blue: '#0a84ff',
-  indigo: '#5e5ce6',
-  purple: '#bf5af2',
-  pink: '#ff375f',
-  brown: '#a2845e',
-  gray: '#8e8e93',
+  red: '#c4523f',
+  orange: '#d07a3a',
+  yellow: '#c2922a',
+  green: '#5c8f57',
+  mint: '#4f9a82',
+  teal: '#3d8789',
+  cyan: '#5590a8',
+  blue: '#4d75a3',
+  indigo: '#6a69a8',
+  purple: '#8c649e',
+  pink: '#b85f7a',
+  brown: '#93694a',
+  gray: '#877c75',
 } as const;
+
+/** The system brights used up to 3.1, still found in old backups. */
+const BRIGHTS: Record<string, string> = {
+  '#ff453a': PALETTE.red, '#ff9f0a': PALETTE.orange, '#ffcc00': PALETTE.yellow, '#30d158': PALETTE.green, '#00c7be': PALETTE.mint,
+  '#30b0c7': PALETTE.teal, '#32ade6': PALETTE.cyan, '#0a84ff': PALETTE.blue, '#5e5ce6': PALETTE.indigo, '#bf5af2': PALETTE.purple,
+  '#ff375f': PALETTE.pink, '#a2845e': PALETTE.brown, '#8e8e93': PALETTE.gray,
+};
+export const roast = (color: string) => BRIGHTS[color.toLowerCase()] ?? color;
+
 export type PaletteName = keyof typeof PALETTE;
 export const PALETTE_COLORS: string[] = Object.values(PALETTE);
 
@@ -158,10 +167,8 @@ export function nearestPalette(hex?: string): string {
   return best;
 }
 
-/** Glyph colour that reads on a solid tile of `bg`: dark on light colours (yellow, mint, cyan), white otherwise. */
-const DARK_GLYPH = new Set<string>([PALETTE.yellow, PALETTE.mint, PALETTE.cyan]);
+/** Glyph colour that reads on a solid tile of `bg`: dark on light colours, white otherwise. */
 export function glyphOn(bg?: string): string {
-  if (bg && DARK_GLYPH.has(bg.toLowerCase())) return '#1c1c1e';
   const c = bg ? rgb(bg) : null;
   if (!c) return '#ffffff';
   const [r, g, b] = c.map((v) => {

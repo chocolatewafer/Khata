@@ -14,10 +14,10 @@ describe('icons', () => {
     expect(nearestPalette('#898781')).toBe(PALETTE.gray);
     expect(nearestPalette('#2a78d6')).toBe(PALETTE.blue);
     expect(nearestPalette('#e34948')).toBe(PALETTE.red);
-    expect(nearestPalette('bad')).toBe(PALETTE.gray);
+    expect(nearestPalette('nope')).toBe(PALETTE.gray);
   });
   it('picks a readable glyph colour', () => {
-    expect(glyphOn(PALETTE.yellow)).toBe('#1c1c1e');
+    expect(glyphOn('#f3dfcd')).toBe('#1c1c1e');
     expect(glyphOn(PALETTE.blue)).toBe('#ffffff');
     expect(glyphOn(PALETTE.green)).toBe('#ffffff');
   });

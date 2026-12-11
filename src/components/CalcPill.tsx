@@ -59,7 +59,7 @@ export function CalcPill() {
   const s = useSettings();
   const { pathname } = useLocation();
   const layerOpen = useSyncExternalStore(subscribeLayers, anyLayerOpen, () => false);
-  const hidden = !s.calculator || pathname === '/welcome' || pathname === '/silent_add' || layerOpen;
+  const hidden = !s.calculator || pathname === '/welcome' || pathname === '/silent_add' || layerOpen || (s.book === 'company' && !s.company);
   if (hidden) return null;
   return <CalcPillInner />;
 }

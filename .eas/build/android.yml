@@ -1,0 +1,33 @@
+# Signed Android app: an APK to install directly and an AAB for Google Play.
+# Khata is a Capacitor app, so this runs its own steps instead of the standard Expo ones.
+build:
+  name: Khata for Android
+  steps:
+    - eas/checkout
+    - run:
+        name: Install JDK 21
+        command: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq openjdk-21-jdk-headless
+          set-env JAVA_HOME "$(dirname "$(dirname "$(readlink -f /usr/lib/jvm/java-21-openjdk-*/bin/javac)")")"
+    - run:
+        name: Install packages
+        command: npm ci
+    - run:
+        name: Test, build the web app and copy it in
+        command: npm test && npm run android:sync
+    - eas/inject_android_credentials
+    - run:
+        name: Build APK and AAB
+        working_directory: ./android
+        command: sed -i 's/\r$//' gradlew && chmod +x gradlew && ./gradlew --no-daemon assembleRelease bundleRelease
+    - eas/upload_artifact:
+        name: Upload APK
+        inputs:
+          type: application-archive
+          path: android/app/build/outputs/apk/release/app-release.apk
+    - eas/upload_artifact:
+        name: Upload AAB
+        inputs:
+          type: build-artifact
+          path: android/app/build/outputs/bundle/release/app-release.aab

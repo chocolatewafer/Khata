@@ -8,7 +8,15 @@ export interface NotifyPrefs {
   bills: boolean; // recurring items and loans coming due
   backup: boolean; // weekly backup reminder
 }
+/** Which ledger is open: your own money, or the company's. */
+export type Book = 'personal' | 'company';
+
 export interface Settings {
+  book: Book;
+  /** Set once the company book has been started. Shares are counted out of `totalShares` (100 = plain percentages). */
+  company?: { name: string; totalShares: number };
+  /** What the other book remembers (last account, last category) while this one is open. */
+  shelf?: Pick<Settings, 'lastAccountId' | 'lastCategoryByType'>;
   currency: string;
   country: 'NP' | 'IN' | 'other';
   theme: 'system' | 'light' | 'dark';
@@ -36,6 +44,7 @@ export interface CaptureApp {
   provider?: string;
 }
 const DEFAULTS: Settings = {
+  book: 'personal',
   currency: 'INR',
   country: 'IN',
   theme: 'system',
@@ -43,7 +52,8 @@ const DEFAULTS: Settings = {
   onboarded: false,
   notify: { daily: true, time: '21:00', budgets: true, bills: true, backup: true },
   haptics: true,
-  calculator: true,
+  // the add sheet's keypad already does sums; the floating one is there for whoever wants it
+  calculator: false,
   linkKey: '',
 };
 const KEY = 'khata-settings';
@@ -97,14 +107,25 @@ export function useSettings() {
 // lakh/crore grouping for the subcontinent; "Rs" rather than "NPR" for Nepal
 const locale = () => (settings.currency === 'INR' || settings.currency === 'NPR' ? 'en-IN' : undefined);
 
+// building an Intl formatter is slow and a long list asks for hundreds, so each shape is built once
+const formats = new Map<string, Intl.NumberFormat>();
+function numberFormat(o: Intl.NumberFormatOptions) {
+  const key = `${locale()}|${o.currency}|${o.notation}|${o.minimumFractionDigits}|${o.maximumFractionDigits}`;
+  let f = formats.get(key);
+  if (!f) formats.set(key, (f = new Intl.NumberFormat(locale(), o)));
+  return f;
+}
+
 export function money(n: number, opts: { force?: boolean } = {}) {
   if (settings.hide && !opts.force) return '••••';
-  return new Intl.NumberFormat(locale(), {
+  const f = numberFormat({
     style: 'currency',
     currency: settings.currency,
     currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
     maximumFractionDigits: Number.isInteger(n) ? 0 : 2,
-  }).format(n);
+  });
+  return f.format(n);
 }
 export const currencySymbol = () =>
   new Intl.NumberFormat(locale(), { style: 'currency', currency: settings.currency, currencyDisplay: 'narrowSymbol' })
@@ -130,18 +151,29 @@ export function evalAmount(input: string): number {
   const total = vals.reduce((t, v, i) => (i ? (add[i - 1] === '+' ? t + v : t - v) : v), 0);
   return Number.isFinite(total) ? Math.round(total * 100) / 100 : NaN;
 }
+/** A plain grouped number without the currency sign, for table columns. */
+export const figure = (n: number) =>
+  settings.hide ? '••••' : n.toLocaleString(locale(), { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 /** "₹1.2L" style, for tiles where the full figure won't fit. */
 export function moneyShort(n: number) {
   if (settings.hide) return money(n);
-  return new Intl.NumberFormat(locale(), { style: 'currency', currency: settings.currency, currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  const symbol = numberFormat({ style: 'currency', currency: settings.currency, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? '';
+  return `${n < 0 ? '-' : ''}${symbol}${compact(Math.abs(n))}`;
 }
+/** 950, 12K, 1.2L, 3.4Cr (K, M, B outside India and Nepal). Spelled out here: some phones write "50T" for 50 thousand. */
 export function compact(n: number) {
-  return new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  const steps = settings.country === 'other' ? ([[1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const) : ([[1e7, 'Cr'], [1e5, 'L'], [1e3, 'K']] as const);
+  const a = Math.abs(n);
+  for (const [size, unit] of steps) if (a >= size) return `${Math.trunc((n / size) * 10) / 10}${unit}`;
+  return String(Math.round(n * 10) / 10);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const toISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const todayISO = () => toISO(new Date());
+/** "Friday, 11 December" */
+export const longDate = (d = new Date()) =>
+  `${d.toLocaleDateString(undefined, { weekday: 'long' })}, ${d.getDate()} ${d.toLocaleDateString(undefined, { month: 'long' })}`;
 export function fromISO(s: string) {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d);

@@ -26,6 +26,18 @@ Everything you can do in Khata, and how to set up automatic capture of your bank
 
 You can run setup again later from *Preferences → Run setup again*; accounts you already have are not duplicated.
 
+
+## Company mode
+
+Tap **Company** at the top of Home (or in the sidebar). The first time, enter the company's name and its bank balance. From then on the two ledgers are one tap apart and never mix.
+
+- **Debit** is money out, **Credit** is money in, **Transfer** moves money between the company's accounts. Each is one tap from the company's Home, then amount and ✓.
+- **Investor** records money an investor puts in, or is paid back. The first time, type their name in the same sheet.
+- **Investors** shows who owns what. Tap a name to set the share. With 100 total shares a share is a percentage; change *Total shares* if your company counts real shares.
+- *Share of profit so far* is credits minus debits since the start, times the investor's share. Investments and payouts are not profit or loss.
+- **Statement** lists a month with debit, credit and running balance. Tap an account on Home to open its own statement, and the download icon to export it.
+- A backup holds both ledgers.
+
 ## Adding expenses
 
 Tap the round **+** button (bottom right on phones; the button in the sidebar on desktop).

@@ -3,6 +3,7 @@ import { Paperclip, Trash2 } from 'lucide-react';
 import { db, type Account, type Category, type Tx } from '../db';
 import { prettyDate, todayISO } from '../lib/format';
 import { haptic } from '../lib/haptics';
+import { PALETTE } from '../lib/icons';
 import { useApp } from './context';
 import { actionSheet } from './Dialogs';
 import { Empty } from './Empty';
@@ -13,11 +14,13 @@ const SOURCE: Record<string, string> = { sms: 'SMS', csv: 'Import', link: 'Link'
 const ACTION_W = 88;
 const LONG_PRESS_MS = 480;
 
-export function TxList({ txs, accounts, categories, empty = 'No transactions yet' }: {
+export function TxList({ txs, accounts, categories, empty = 'No transactions yet', partial = false }: {
   txs: Tx[];
   accounts: Account[];
   categories: Category[];
   empty?: string;
+  /** Only some of a day's entries are passed in, so a day total would be wrong: leave it out. */
+  partial?: boolean;
 }) {
   const [openId, setOpenId] = useState<number | null>(null);
   const acc = new Map(accounts.map((a) => [a.id, a]));
@@ -34,7 +37,11 @@ export function TxList({ txs, accounts, categories, empty = 'No transactions yet
   if (!txs.length) return <Empty icon="receipt" title={empty} message="Tap + to log an expense. It takes a few seconds." />;
 
   const days = new Map<string, Tx[]>();
-  for (const t of txs) days.set(t.date, [...(days.get(t.date) ?? []), t]);
+  for (const t of txs) {
+    const day = days.get(t.date);
+    if (day) day.push(t);
+    else days.set(t.date, [t]);
+  }
 
   return (
     <div className="txlist">
@@ -44,7 +51,7 @@ export function TxList({ txs, accounts, categories, empty = 'No transactions yet
           <section key={date} className="tx-day">
             <h3 className="day-head">
               <span>{prettyDate(date)}</span>
-              <Money value={net} kind={net > 0 ? 'income' : net < 0 ? 'expense' : 'neutral'} className="day-net" />
+              {!partial && <Money value={net} kind={net > 0 ? 'income' : net < 0 ? 'expense' : 'neutral'} className="day-net" />}
             </h3>
             <div className="list">
               {list.map((t) => (
@@ -75,7 +82,10 @@ function TxRow({ t, cat: c, acc, open, setOpen }: {
 
   useEffect(() => setDx(open ? -ACTION_W : 0), [open]);
 
-  const where = t.type === 'transfer'
+  const investor = t.type === 'invest' || t.type === 'payout';
+  const where = investor
+    ? `${t.type === 'invest' ? 'Investment' : 'Paid back'} · ${acc.get(t.accountId)?.name ?? 'Unknown'}`
+    : t.type === 'transfer'
     ? `${acc.get(t.accountId)?.name ?? 'Unknown'} → ${acc.get(t.toAccountId!)?.name ?? 'Unknown'}`
     : [c?.name ?? 'No category', acc.get(t.accountId)?.name].filter(Boolean).join(' · ');
 
@@ -187,7 +197,9 @@ function TxRow({ t, cat: c, acc, open, setOpen }: {
           editTx(t);
         }}
       >
-        {t.type === 'transfer' ? <IconTile name="transfer" color="#8e8e93" /> : <IconTile name={c?.icon} color={c?.color ?? '#8e8e93'} />}
+        {t.type === 'transfer' ? <IconTile name="transfer" color={PALETTE.gray} />
+          : investor ? <IconTile name="hand-coins" color={PALETTE.brown} />
+            : <IconTile name={c?.icon} color={c?.color ?? PALETTE.gray} />}
         <span className="row-main">
           <span className="row-title">{t.name}</span>
           <span className="row-sub">
@@ -196,7 +208,7 @@ function TxRow({ t, cat: c, acc, open, setOpen }: {
             {t.photo && <Paperclip size={13} className="clip" aria-label="Has receipt" />}
           </span>
         </span>
-        <Money value={t.amount} kind={t.type === 'income' ? 'income' : t.type === 'expense' ? 'expense' : 'transfer'} className="row-value" />
+        <Money value={t.amount} kind={t.type === 'income' || t.type === 'invest' ? 'income' : t.type === 'expense' || t.type === 'payout' ? 'expense' : 'transfer'} className={`row-value ${investor ? 'own' : ''}`} />
       </button>
     </div>
   );
