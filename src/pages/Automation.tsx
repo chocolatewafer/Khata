@@ -48,6 +48,18 @@ async function assign(rows: Resolved[], fallback?: number) {
   return rows.map((r) => ({ ...r, accountId: namedAccount(r, accounts)?.id ?? (accounts.some((a) => a.id === fallback) ? fallback : undefined) }));
 }
 
+/** Says what is read and why before Android's own permission question, as Google Play requires. */
+const explainSms = () => confirm({
+  title: 'Let Khata read bank SMS?',
+  message: 'Khata reads your SMS to find alerts from banks and wallets and add them as expenses or income, even when the app is closed. Only those alerts are kept. Everything stays on this phone and is never sent or shared.',
+  confirmLabel: 'Continue', cancelLabel: 'Not now',
+});
+const explainNotifications = () => confirm({
+  title: 'Let Khata read payment notifications?',
+  message: 'Khata reads notifications from the bank and wallet apps you switch on, to add payments as expenses or income, even when the app is closed. Other apps are ignored. Everything stays on this phone and is never sent or shared.',
+  confirmLabel: 'Continue', cancelLabel: 'Not now',
+});
+
 type Draft = Resolved & { amountText: string; skip?: boolean };
 
 function Preview({ rows, source, skipped = 0, onDone }: { rows: Resolved[]; source: 'sms' | 'csv'; skipped?: number; onDone: () => void }) {
@@ -416,6 +428,7 @@ function InAppCapture({ onReview }: { onReview: (text: string) => void }) {
 
   async function toggleSms(v: boolean) {
     if (!v) return setSt(await Capture.setConfig({ smsEnabled: false }));
+    if (!st?.smsPermission && !(await explainSms())) return;
     const { granted } = await Capture.requestSms();
     if (granted) setSt(await Capture.setConfig({ smsEnabled: true }));
     if (!granted) toast('SMS access is off. Allow it in App info, then try again.', { label: 'App info', run: () => void Capture.openAppSettings() });
@@ -433,6 +446,7 @@ function InAppCapture({ onReview }: { onReview: (text: string) => void }) {
 
   /** One tap: whitelist the app, remember which bank it is, and link that bank as an account if it isn't yet. */
   async function toggleApp(app: PhoneApp, provider: Provider | undefined, v: boolean) {
+    if (v && !st?.notificationAccess && !(await explainNotifications())) return;
     const pkgs = new Set(st?.packages ?? []);
     if (v) pkgs.add(app.package);
     else pkgs.delete(app.package);
@@ -452,6 +466,7 @@ function InAppCapture({ onReview }: { onReview: (text: string) => void }) {
   }
 
   async function importInbox() {
+    if (!st?.smsPermission && !(await explainSms())) return;
     setBusy(true);
     try {
       if (!st?.smsPermission && !(await Capture.requestSms()).granted) return toast('Allow SMS access to read past alerts');
